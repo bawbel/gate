@@ -43,7 +43,7 @@ class DriftResult:
 
     @property
     def changed_tools(self) -> list[str]:
-        """Placeholder for a per-tool diff — computed externally when needed."""
+        """Placeholder for a per-tool diff - computed externally when needed."""
         return []
 
 

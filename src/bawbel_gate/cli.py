@@ -54,7 +54,7 @@ def serve(config: Path, learn_mode: bool, console_addr: str | None) -> None:
     console_state = _start_console_server(console_addr, cfg) if console_addr is not None else None
 
     if learn_mode:
-        click.echo("bawbel-gate: learning mode active — enforcing NOTHING, recording everything")
+        click.echo("bawbel-gate: learning mode active: enforcing NOTHING, recording everything")
         _run_learn_serve(cfg, console_state)
     else:
         click.echo("bawbel-gate: enforcement mode active")
@@ -276,7 +276,7 @@ def lint(
 
 
 # ---------------------------------------------------------------------------
-# verify — tool schema pinning check and re-pin
+# verify - tool schema pinning check and re-pin
 # ---------------------------------------------------------------------------
 
 @main.command("verify")
@@ -319,7 +319,7 @@ def verify(tools_json: Path, manifest_file: Path, accept: bool) -> None:
 
     result = detect_drift(tools, stored_pin)
     if not result.drifted:
-        click.echo(f"ok: no drift — {manifest_file.name} pin matches current tools/list")
+        click.echo(f"ok: no drift ({manifest_file.name} pin matches current tools/list)")
         click.echo(f"  pin: {stored_pin}")
         return
 
@@ -339,7 +339,7 @@ def verify(tools_json: Path, manifest_file: Path, accept: bool) -> None:
 
 
 # ---------------------------------------------------------------------------
-# harden — merge AVE mitigation stanza into a manifest
+# harden - merge AVE mitigation stanza into a manifest
 # ---------------------------------------------------------------------------
 
 @main.command("harden")
@@ -388,7 +388,7 @@ def harden(
 
 
 # ---------------------------------------------------------------------------
-# posture — agent-risk-posture report (see DESIGN.md 8.5, M5)
+# posture - agent-risk-posture report (see DESIGN.md 8.5, M5)
 # ---------------------------------------------------------------------------
 
 @main.command("posture")
@@ -417,7 +417,7 @@ def posture(audit_log: Path, as_json: bool) -> None:
 
 
 # ---------------------------------------------------------------------------
-# enroll — gate-side hub enrollment (see DESIGN.md 14.3, M7)
+# enroll - gate-side hub enrollment (see DESIGN.md 14.3, M7)
 # ---------------------------------------------------------------------------
 
 @main.command("enroll")
@@ -449,7 +449,7 @@ def enroll(hub_url: str, token: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# hub subgroup — bawbel-hub server commands (see DESIGN.md 14, M7)
+# hub subgroup - bawbel-hub server commands (see DESIGN.md 14, M7)
 # ---------------------------------------------------------------------------
 
 @main.group("hub")
