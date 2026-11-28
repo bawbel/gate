@@ -120,6 +120,11 @@ def test_write_outputs_replaces_the_shown_output_with_the_real_one(tmp_path):
     assert "never runs" in rewritten, "a skipped block keeps what the page shows"
 
 
+def test_a_dash_in_the_output_of_an_older_gate_is_not_a_difference():
+    older = "bawbel-gate: approval timeout " + chr(0x2014) + " denied"
+    assert checker.normalise(older) == checker.normalise("bawbel-gate: approval timeout - denied")
+
+
 # ---------------------------------------------------------------------------
 # The page
 # ---------------------------------------------------------------------------
@@ -174,3 +179,8 @@ def test_the_page_ends_by_linking_the_first_run_form():
     text = DOC.read_text(encoding="utf-8")
     assert FORM_LINK in text
     assert text.index(FORM_LINK) > text.index("## Limits")
+
+
+def test_no_command_on_the_page_hides_standard_error():
+    text = DOC.read_text(encoding="utf-8")
+    assert "/dev/null" not in text, "show everything the gate prints"
