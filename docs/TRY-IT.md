@@ -201,7 +201,7 @@ bawbel-gate: APPROVAL REQUIRED
   AVE:     (none)
   Timeout: 5s -> deny
 ========================================================================
-Grant? [y/N]: 
+Grant? [y/N]:
 bawbel-gate: approval timeout - denied
 {"jsonrpc":"2.0","id":5,"error":{"code":-32031,"message":"bawbel-gate: denied","data":{"reason":"approval_timeout","ave":[]}}}
 bawbel-gate: session end -- chain head sha256:95955429de8570526b545040f3535f70fbf8081d4dcaed6b4f3755f5f7f34075

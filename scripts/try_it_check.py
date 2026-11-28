@@ -46,7 +46,8 @@ NORMALISE = [
      '"name":"bawbel-gate","version":"<version>"'),
     (re.compile(r"Bawbel Scanner v\S+"), "Bawbel Scanner v<version>"),
     (re.compile(r"Scan time:\s+\d+ms"), "Scan time: <n>ms"),
-    # An older gate prints a dash in two messages. A newer one prints a hyphen. They are the same line.
+    # An older gate prints a dash in some messages and a newer one prints a hyphen:
+    # they are the same line.
     (re.compile("[" + chr(0x2014) + chr(0x2013) + "]"), "-"),
 ]
 
