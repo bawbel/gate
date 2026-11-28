@@ -11,6 +11,7 @@ import importlib.util
 import os
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -123,6 +124,17 @@ def test_write_outputs_replaces_the_shown_output_with_the_real_one(tmp_path):
 def test_a_dash_in_the_output_of_an_older_gate_is_not_a_difference():
     older = "bawbel-gate: approval timeout " + chr(0x2014) + " denied"
     assert checker.normalise(older) == checker.normalise("bawbel-gate: approval timeout - denied")
+
+
+@needs_bash
+def test_the_stand_in_for_the_bawbel_gate_command_answers_to_its_name(tmp_path, monkeypatch):
+    # With no `bawbel-gate` on PATH the runner makes one that uses this interpreter. It must
+    # report the name a real install reports, and not the name of `python -c`.
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    env = checker.make_environment(tmp_path)
+    done = subprocess.run(["bash", "-c", "bawbel-gate --version"], env=env, text=True,
+                          capture_output=True, check=False)
+    assert done.stdout.startswith("bawbel-gate, version "), done.stdout + done.stderr
 
 
 # ---------------------------------------------------------------------------
