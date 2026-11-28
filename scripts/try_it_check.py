@@ -14,7 +14,8 @@ network is used. Standard library only.
     python3 scripts/try_it_check.py --write-outputs  replace each output block with the real output
 
 Hashes, timestamps, session ids, versions and the scanner's scan time are replaced before the
-comparison, so a different gate or scanner version does not fail a scene.
+comparison, and a dash is read as a hyphen, so a different gate or scanner version does not fail a
+scene. The caller's PYTHONPATH is kept, so the commands import what the caller imports.
 """
 
 from __future__ import annotations
@@ -45,6 +46,8 @@ NORMALISE = [
      '"name":"bawbel-gate","version":"<version>"'),
     (re.compile(r"Bawbel Scanner v\S+"), "Bawbel Scanner v<version>"),
     (re.compile(r"Scan time:\s+\d+ms"), "Scan time: <n>ms"),
+    # An older gate prints a dash in two messages. A newer one prints a hyphen. They are the same line.
+    (re.compile("[" + chr(0x2014) + chr(0x2013) + "]"), "-"),
 ]
 
 
@@ -123,14 +126,14 @@ def make_environment(workdir: Path) -> dict:
     wrappers = {"python3": f'exec "{sys.executable}" "$@"'}
     if shutil.which("bawbel-gate") is None:
         wrappers["bawbel-gate"] = (
-            f'exec "{sys.executable}" -c "from bawbel_gate.cli import main; main()" "$@"')
+            f'exec "{sys.executable}" -c "import sys; sys.argv[0] = \'bawbel-gate\'; '
+            f'from bawbel_gate.cli import main; main()" "$@"')
     for name, body in wrappers.items():
         path = bin_dir / name
         path.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
         path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     env = dict(os.environ)
     env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', '')}"
-    env.pop("PYTHONPATH", None)
     return env
 
 
