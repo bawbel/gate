@@ -108,7 +108,7 @@ def request_approval(
     granted = done.wait(timeout=timeout_s)
 
     if not granted:
-        out("\nbawbel-gate: approval timeout — denied\n")
+        out("\nbawbel-gate: approval timeout - denied\n")
         return REASON_APPROVAL_TIMEOUT
 
     raw = response_holder[0] if response_holder else ""
