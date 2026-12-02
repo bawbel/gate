@@ -1,6 +1,6 @@
 """gate.yaml config loader and validated config dataclasses.
 
-Schema per DESIGN.md 3.1. Fails fast on validation errors — the gate
+Schema per DESIGN.md 3.1. Fails fast on validation errors - the gate
 never starts with a broken config.
 """
 

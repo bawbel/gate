@@ -1,7 +1,7 @@
 """Canonical JSON serialization for hashing and pinning.
 
 This is the ONLY place in the codebase that serialises JSON for hashing.
-Never call json.dumps(sort_keys=True) anywhere else — see CLAUDE.md and
+Never call json.dumps(sort_keys=True) anywhere else - see CLAUDE.md and
 invariant I6 in references/invariants.md.
 
 Canonical form: sorted keys, UTF-8, LF line endings, no insignificant
