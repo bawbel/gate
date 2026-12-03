@@ -18,6 +18,8 @@ from typing import Any
 
 import yaml
 
+from bawbel_gate.learn.recorder import safe_arg_path
+
 from bawbel_gate._const import (
     EFFECT_ALLOW,
     EFFECT_APPROVE,
@@ -132,8 +134,8 @@ def _infer_conditions(tool_obs: dict, comments: list[str]) -> dict[str, Any]:
     lengths: dict[str, set[str]] = defaultdict(set)
     classes: dict[str, set[str]] = defaultdict(set)
     for a in tool_obs.get("arg_observations", []):
-        if a["value_type"] != "str":
-            continue
+        if a["value_type"] != "str" or safe_arg_path(a["arg_path"]) != a["arg_path"]:
+            continue  # a path that this version did not record is not written into a draft
         shapes[a["arg_path"]]
         if a.get("length_bucket"):
             lengths[a["arg_path"]].add(a["length_bucket"])

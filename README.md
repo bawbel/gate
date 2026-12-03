@@ -250,11 +250,15 @@ gate from a known directory (`serve -c` is short for `serve --config`):
 }
 ```
 
-The observations file holds, for each argument, its type, a length bucket and a character
-class, and no argument text. `serve --learn --keep-argument-values` also keeps the first 32
-characters of each string value, in clear text: it prints a warning, creates the file with mode
-0600 and writes a header record that says the file holds argument text. Treat a file written
-with that flag as sensitive and delete it after synthesis.
+The observations file holds, for each argument, its path, its type, a length bucket and a
+character class, and no argument text. A name below the top level is recorded as `*`, and a
+top-level name that is not an identifier as `<key>`. `serve --learn --keep-argument-values`
+also keeps the first 32 characters of each string value, in clear text: it prints a warning,
+opens the file without following a symbolic link, sets mode 0600 on POSIX systems (Windows
+ignores it) and writes a header record that says the file holds argument text. Treat a file
+written with that flag as sensitive and delete it after synthesis. A file written by an
+earlier version still holds argument text: `serve --learn`, `learn report` and `learn
+synthesize` warn when they find one. Delete it.
 
 ### 4. Review and synthesize draft manifests
 

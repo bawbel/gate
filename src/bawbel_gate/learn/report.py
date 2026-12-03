@@ -11,6 +11,8 @@ from collections import defaultdict
 from pathlib import Path
 from typing import TextIO
 
+from bawbel_gate.learn.recorder import safe_arg_path
+
 
 def render_report(obs_path: Path, out: TextIO) -> None:
     """Read obs_path (JSONL) and write a text report to out."""
@@ -34,6 +36,8 @@ def render_report(obs_path: Path, out: TextIO) -> None:
             arg_lengths: dict[str, set[str]] = defaultdict(set)
             arg_classes: dict[str, set[str]] = defaultdict(set)
             for a in tool["arg_observations"]:
+                shown = safe_arg_path(a["arg_path"])
+                a = {**a, "arg_path": shown}
                 arg_types[a["arg_path"]].add(a["value_type"])
                 # Only the shape is read. A file from an earlier version may hold argument text
                 # in sample_prefix; it is never copied.

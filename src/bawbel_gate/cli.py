@@ -69,9 +69,10 @@ def serve(
             click.echo(
                 "bawbel-gate: warning: --keep-argument-values keeps the first 32 characters of "
                 "every string argument value in clear text in learn.observations.jsonl (mode "
-                "0600). Treat that file as sensitive.",
+                "0600 on POSIX systems; Windows ignores it). Treat that file as sensitive.",
                 err=True,
             )
+        _warn_if_argument_text(Path("learn.observations.jsonl"))
         _run_learn_serve(cfg, console_state, keep_values)
     else:
         click.echo("bawbel-gate: enforcement mode active")
@@ -102,6 +103,18 @@ def _start_console_server(addr: str, cfg) -> "ConsoleState":  # type: ignore[no-
     server.start_background()
     click.echo(f"console: http://{host}:{server.port}/?t={server.token}")
     return state
+
+
+def _warn_if_argument_text(obs: Path) -> None:
+    """Say so when an observations file holds argument text (an earlier version, or the flag)."""
+    from bawbel_gate.learn.recorder import file_holds_argument_text
+    if file_holds_argument_text(obs):
+        click.echo(
+            f"bawbel-gate: warning: {obs} holds argument text in clear text (written by an "
+            "earlier version or with --keep-argument-values). Treat it as sensitive and delete "
+            "it after use.",
+            err=True,
+        )
 
 
 def _run_learn_serve(cfg, console_state, keep_values=False) -> None:  # type: ignore[no-untyped-def]
@@ -137,6 +150,7 @@ def learn_group() -> None:
 def learn_report(obs: Path) -> None:
     """Print per-server tool usage report from learning mode observations."""
     from bawbel_gate.learn.report import render_report
+    _warn_if_argument_text(obs)
     render_report(obs, sys.stdout)
 
 
@@ -148,6 +162,7 @@ def learn_report(obs: Path) -> None:
 def learn_synthesize(obs: Path, out: Path) -> None:
     """Generate draft capability manifests from learning mode observations."""
     from bawbel_gate.learn.synthesize import synthesize_manifests
+    _warn_if_argument_text(obs)
     synthesize_manifests(obs, out)
 
 

@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import sys
 import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -77,17 +79,27 @@ class LearnRecorder:
     def flush(self, path: Path) -> None:
         """Append current observations to a JSONL file.
 
-        With keep_values the file is created with mode 0600, set to 0600 if it exists, and starts
-        with a header record that says it holds argument text.
+        With keep_values the file is opened without following a symbolic link, is set to mode 0600
+        on POSIX systems, and each flush starts with a header record that says the file holds
+        argument text. A file that cannot be opened is reported on stderr and not written.
         """
         path.parent.mkdir(parents=True, exist_ok=True)
         with self._lock:
             if self._keep_values:
-                fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-                os.chmod(path, 0o600)
+                # A symbolic link is not followed, and the mode is set on the open descriptor.
+                flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+                try:
+                    fd = os.open(path, flags, 0o600)
+                    if hasattr(os, "fchmod"):  # Windows has no fchmod and ignores file modes
+                        os.fchmod(fd, 0o600)
+                except OSError as exc:
+                    if "fd" in locals():
+                        os.close(fd)
+                    print(f"bawbel-gate: warning: {path} was not written: {exc.strerror}",
+                          file=sys.stderr)
+                    return
                 with os.fdopen(fd, "a", encoding="utf-8") as fh:
-                    if os.fstat(fh.fileno()).st_size == 0:
-                        fh.write(json.dumps(_HEADER, ensure_ascii=False) + "\n")
+                    fh.write(json.dumps(_HEADER, ensure_ascii=False) + "\n")
                     self._write(fh)
             else:
                 with path.open("a", encoding="utf-8") as fh:
@@ -133,16 +145,49 @@ def _char_class(text: str) -> str:
     return "other"
 
 
-def _flatten_args(args: dict[str, Any], prefix: str = "") -> list[tuple[str, Any]]:
-    """Flatten nested args dict to (dotted_path, value) pairs (max depth 3)."""
+_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_-]{0,63}")
+
+
+def _flatten_args(args: dict[str, Any], prefix: str = "", depth: int = 1) -> list[tuple[str, Any]]:
+    """Flatten nested args dict to (dotted_path, value) pairs (max depth 3).
+
+    A top-level name that is an identifier is kept, any other top-level name is recorded as
+    "<key>", and a name below the top level is recorded as "*": names below the top level are
+    data a caller chose, not names a tool declared.
+    """
     result = []
     for k, v in args.items():
-        path = f"{prefix}.{k}" if prefix else k
-        if isinstance(v, dict) and len(path.split(".")) < 3:
-            result.extend(_flatten_args(v, path))
+        segment = (str(k) if _NAME.fullmatch(str(k)) else "<key>") if depth == 1 else "*"
+        path = f"{prefix}.{segment}" if prefix else segment
+        if isinstance(v, dict) and depth < 3:
+            result.extend(_flatten_args(v, path, depth + 1))
         else:
             result.append((path, v))
     return result
+
+
+def safe_arg_path(path: str) -> str:
+    """The path as recorded by this version, or "<key>" for a path that is not."""
+    first, *rest = path.split(".")
+    if (_NAME.fullmatch(first) or first == "<key>") and all(part == "*" for part in rest):
+        return path
+    return "<key>"
+
+
+def file_holds_argument_text(path: Path) -> bool:
+    """True when an observations file holds argument text (an earlier version, or the flag)."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+    for line in lines:
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if any(a.get("sample_prefix") for a in record.get("arg_observations", [])):
+            return True
+    return False
 
 
 def _type_name(value: Any) -> str:
