@@ -703,8 +703,8 @@ characters. A character class is one of `empty`, `digits`, `alpha`, `alnum`, `pa
 and `other`. `learn report` and `learn synthesize` copy no text from an observations file,
 including a file written by an earlier version. A draft manifest is meant to be reviewed
 and committed, so for each string argument `learn synthesize` writes a placeholder
-condition that matches nothing until a person edits it, with a comment that names the
-observed shape.
+condition with a comment that names the observed shape. Only the placeholder text itself
+matches it, until a person replaces it with the values the argument may take.
 
 `serve --learn --keep-argument-values` also keeps the first 32 characters of each string
 value in the observations file. It prints a warning when learning starts, creates the file
