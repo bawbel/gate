@@ -9,9 +9,11 @@ on:
 permissions:
   contents: read
 
+# A pull request run cancels the run it supersedes. A push run has a group of its own (its
+# commit SHA), so a later push cannot cancel it or replace it as the pending run (issue #287).
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
