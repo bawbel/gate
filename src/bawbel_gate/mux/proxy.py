@@ -101,13 +101,13 @@ def run_learn(
     console_state: ConsoleState | None = None,
     host_in: IO[str] | None = None,
     host_out: IO[str] | None = None,
-    obs_path: Path = Path("learn.observations.jsonl"),
+    obs_path: Path = Path("learn.observations.jsonl"), keep_argument_values: bool = False,
 ) -> None:
     """Transparent proxy: enforces nothing, records every call for synthesis."""
     host_in = host_in or sys.stdin
     host_out = host_out or sys.stdout
     ctx = _bootstrap(cfg, console_state, enforce=False)
-    recorder = LearnRecorder()
+    recorder = LearnRecorder(keep_values=keep_argument_values)
     try:
         for message in read_messages(host_in):
             response = _dispatch_learn(message, ctx, recorder)
