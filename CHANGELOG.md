@@ -11,6 +11,22 @@ itemized here; this file picks up from that baseline.
 
 ## [Unreleased]
 
+### Changed
+
+- Learning mode keeps no argument text (#291). For each argument it records the path, the type, a
+  length bucket and a character class. A name below the top level is recorded as `*`, and a
+  top-level name that is not an identifier as `<key>`. `learn report` and `learn synthesize` copy no
+  text from an observations file, including a file written by an earlier version, and `learn
+  synthesize` writes a placeholder `pattern` and a comment for each string argument. `serve --learn
+  --keep-argument-values` keeps the first 32 characters of each string value in the observations
+  file: it prints a warning, opens the file without following a symbolic link, sets mode 0600 on
+  POSIX systems and writes a header record, and the report and the draft manifest still copy no
+  text. Earlier versions kept the first 32 characters of every argument value in clear text in
+  `learn.observations.jsonl`, in the directory the gate was started from, and wrote the common
+  prefix of the values into the `pattern:` lines of drafts. That file is not changed by this
+  version: `serve --learn`, `learn report` and `learn synthesize` warn when they find argument text
+  in it. Delete it, and check the `pattern:` lines of drafts that `learn synthesize` wrote.
+
 ### Added
 
 - `bawbel-gate lint` prints a `W-UNENFORCED` warning for each `subject.binary_integrity`
