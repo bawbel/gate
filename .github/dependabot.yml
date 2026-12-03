@@ -2,11 +2,13 @@ version: 2
 updates:
   - package-ecosystem: pip
     directory: /
+    target-branch: develop
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
   - package-ecosystem: github-actions
     directory: /
+    target-branch: develop
     schedule:
       interval: weekly
     # CodeQL fails when its init and analyze steps run different versions, so they are bumped in
