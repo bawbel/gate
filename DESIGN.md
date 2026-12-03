@@ -684,17 +684,40 @@ $ bawbel-gate learn --config gate.yaml --duration 7d
 $ bawbel-gate learn report
   github-mcp: 6 of 41 tools used; 3 arg-space observations attached
 $ bawbel-gate learn synthesize --out manifests/
-  wrote github-mcp.cap.yaml   (6 allow grants, narrowed conditions, wildcard deny)
-  wrote fs-mcp.cap.yaml       (4 allow grants, path conditions from observed roots)
+  wrote github-mcp.cap.yaml   (6 allow grants, wildcard deny)
+  wrote fs-mcp.cap.yaml       (4 allow grants, wildcard deny)
   NOTE: synthesized manifests set trifecta flags from server classification DB;
   review before enforcing. `learn synthesize` output is a draft, not a policy.
 ```
 
-Synthesis rules: observed tools get `allow` with conditions narrowed to observed
-argument patterns where a safe generalization exists (repo owner prefixes, path roots);
-everything unobserved gets the wildcard `deny`; write-class tools on trifecta-complete
-servers get `approve` regardless of observation. The report doubles as the first-run
-demo: "everything your agents did last week that no one explicitly authorized."
+Synthesis rules: observed tools get `allow` with an editable placeholder condition for
+each string argument; everything unobserved gets the wildcard `deny`; write-class tools on
+trifecta-complete servers get `approve` regardless of observation. The report doubles as
+the first-run demo: "everything your agents did last week that no one explicitly
+authorized."
+
+**What learning mode records.** For each argument of each call it records the argument path,
+the value type and a length bucket, and for a string value a character class. It records no
+argument text. A top-level argument name is recorded when it is an identifier and as `<key>`
+otherwise, and a name below the top level is recorded as `*`, because those names are data a
+caller chose and not names a tool declared. A length bucket is one of `0`, `1-8`, `9-32`,
+`33-128`, `129-1024` and `1025+`, counted in characters. A character class is one of `empty`,
+`digits`, `alpha`, `alnum`, `path`, `text` and `other`. `learn report` and `learn synthesize`
+copy no text from an observations file, including a file written by an earlier version. A
+draft manifest is meant to be reviewed and committed, so for each string argument whose path
+this version recorded, `learn synthesize` writes a placeholder condition with a comment that
+names the observed shape. Only the placeholder text itself matches it, until a person
+replaces it with the values the argument may take.
+
+`serve --learn --keep-argument-values` also keeps the first 32 characters of each string
+value in the observations file. It prints a warning when learning starts, opens the file
+without following a symbolic link, sets mode 0600 on POSIX systems (Windows ignores file
+modes) and starts each write with a header record that says the file holds argument text.
+The flag changes what the observations file holds and nothing else: the report and the draft
+manifest still copy no text.
+
+An observations file written by an earlier version, or with the flag, holds argument text.
+`serve --learn`, `learn report` and `learn synthesize` say so on stderr when they find one.
 
 ## 8. Integrity pinning and drift detection
 
