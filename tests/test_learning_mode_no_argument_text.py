@@ -87,6 +87,19 @@ class TestLearningModeRecordsShape:
         assert arguments["path"]["char_class"] == "alnum"
         assert arguments["count"]["value_type"] == "int"
 
+    def test_the_recorder_holds_no_argument_text_in_memory_by_default(self):
+        recorder = LearnRecorder()
+        recorder.record_call("files", "get_file", {"path": KEY_SHAPED})
+        observed = recorder.all_observations()[0].arg_observations[0]
+        assert observed.sample_prefix == "" and observed.sample_len == 0
+
+    def test_with_the_flag_the_recorder_holds_the_first_32_characters(self):
+        recorder = LearnRecorder(keep_values=True)
+        recorder.record_call("files", "get_file", {"path": KEY_SHAPED + "x" * 20})
+        assert recorder.all_observations()[0].arg_observations[0].sample_prefix == (
+            (KEY_SHAPED + "x" * 20)[:32]
+        )
+
     @pytest.mark.parametrize("value,bucket,char_class", [
         ("", "0", "empty"),
         ("12345", "1-8", "digits"),
