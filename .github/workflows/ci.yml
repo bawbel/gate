@@ -78,9 +78,10 @@ jobs:
       - name: The wheel ships the py.typed marker
         run: unzip -l dist/*.whl | grep -q 'bawbel_gate/py.typed'
 
-  # The mypy run on src/ reports and does not block: its step has continue-on-error, so the
-  # job stays green and the count is in the job summary. Make it blocking once the errors are
-  # down to zero. The consumer step does fail the job: it checks that py.typed still works.
+  # The mypy run on src/ is a ratchet: it passes while the number of errors is at or below the
+  # number in .github/mypy-baseline.txt, and fails when the count goes up (issue #289). When
+  # errors are fixed, lower the number in that file in the same pull request. The consumer step
+  # also fails the job: it checks that py.typed still works.
   typecheck:
     name: typecheck
     runs-on: ubuntu-latest
@@ -91,14 +92,39 @@ jobs:
           python-version: "3.12"
       - name: Install with dev dependencies
         run: python -m pip install -e ".[dev]"
-      - name: mypy on src/
-        continue-on-error: true
+      - name: mypy on src/ (the error count must not rise above the baseline)
         run: |
+          baseline=$(tr -d '[:space:]' < .github/mypy-baseline.txt)
+          case "$baseline" in
+            ''|*[!0-9]*)
+              echo "::error::.github/mypy-baseline.txt must hold one whole number, found '$baseline'"
+              exit 1;;
+          esac
           status=0
           mypy > mypy.txt 2>&1 || status=$?
           cat mypy.txt
-          { echo "### mypy on src/"; echo; tail -n 1 mypy.txt; } >> "$GITHUB_STEP_SUMMARY"
-          exit $status
+          if [ "$status" -gt 1 ]; then
+            echo "::error::mypy exited with status $status, so no error count was reported"
+            exit 1
+          fi
+          count=$(grep -c ': error: ' mypy.txt || true)
+          if [ "$status" -eq 1 ] && [ "$count" -eq 0 ]; then
+            echo "::error::mypy exited with status 1 but no error line could be counted"
+            exit 1
+          fi
+          {
+            echo "### mypy on src/"
+            echo
+            echo "$(mypy --version): $count errors, baseline $baseline"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "mypy errors: $count, baseline: $baseline"
+          if [ "$count" -gt "$baseline" ]; then
+            echo "::error::mypy errors rose from $baseline to $count. Fix the new errors; do not raise the baseline."
+            exit 1
+          fi
+          if [ "$count" -lt "$baseline" ]; then
+            echo "::notice::mypy errors fell from $baseline to $count. Lower .github/mypy-baseline.txt to $count."
+          fi
       - name: A consumer of the built package gets types
         run: |
           python -m pip install build
