@@ -250,8 +250,11 @@ gate from a known directory (`serve -c` is short for `serve --config`):
 }
 ```
 
-The observations file holds the first 32 characters of every argument value in clear
-text. Treat it as sensitive and delete it after synthesis.
+The observations file holds, for each argument, its type, a length bucket and a character
+class, and no argument text. `serve --learn --keep-argument-values` also keeps the first 32
+characters of each string value, in clear text: it prints a warning, creates the file with mode
+0600 and writes a header record that says the file holds argument text. Treat a file written
+with that flag as sensitive and delete it after synthesis.
 
 ### 4. Review and synthesize draft manifests
 
@@ -269,7 +272,7 @@ What a draft contains, and what to review:
 | Draft content | Review |
 |---|---|
 | `allow` for each observed tool, `approve` for tool names that look like writes | Remove grants the agent should not have |
-| `conditions` narrowed to the common prefix of observed argument values | Check each pattern |
+| A `pattern` of `EDIT-ME-NO-VALUE-MATCHES` for each string argument, with a comment that names the observed shape | Replace each placeholder with the values the argument may take. Only the placeholder text itself matches it |
 | Wildcard `"*": deny` as the last grant | Keep it |
 | All three `trifecta` flags `true` | Set each flag to what the server actually does |
 | Taint rule: once this server has responded, its tools need `approve` while `external_comms` is true | Keep or tighten; no rule can loosen step 6 |
@@ -480,8 +483,8 @@ Every command takes `--help`. `bawbel-gate --version` prints the installed versi
 
 | Command | What it does | Arguments and options | Notes |
 |---|---|---|---|
-| `serve` | Runs the proxy on stdio. Launched by the MCP client | `--config`, `-c PATH` (required); `--learn`; `--console HOST:PORT` (env `BAWBEL_CONSOLE_ADDR`) | Enforces unless `--learn`. `--console HOST` without a port uses 7317. Exits when the client closes stdin |
-| `learn report` | Prints tools called per server, call counts, argument types, and argument prefixes | `--obs PATH` (default `learn.observations.jsonl`) | Reads the file learning mode wrote |
+| `serve` | Runs the proxy on stdio. Launched by the MCP client | `--config`, `-c PATH` (required); `--learn`; `--keep-argument-values` (with `--learn`); `--console HOST:PORT` (env `BAWBEL_CONSOLE_ADDR`) | Enforces unless `--learn`. `--console HOST` without a port uses 7317. Exits when the client closes stdin |
+| `learn report` | Prints tools called per server, call counts, and the type, length bucket and character class of each argument | `--obs PATH` (default `learn.observations.jsonl`) | Reads the file learning mode wrote |
 | `learn synthesize` | Writes one draft manifest per observed server | `--out DIR` (required); `--obs PATH` (default `learn.observations.jsonl`) | Overwrites `<server>.cap.yaml` in `DIR`. Output is a draft, not policy |
 | `lint MANIFEST_DIR` | Validates every `*.yaml` under `MANIFEST_DIR` against the capability manifest schema | `--forbid-effect EFFECT`; `--tools-with FLAG`; `--schema` (accepted, no effect) | `--forbid-effect` fails on any `EFFECT` grant; `--tools-with` limits that to manifests whose `trifecta.FLAG` is true. Exit 1 on any failure. Also prints a `W-UNENFORCED` warning for each `subject.binary_integrity` and each `integrity_watch` entry of kind `binary` or `remote_resource`: the schema accepts them and the gate does not enforce them (#42). A warning does not change the exit code |
 | `verify TOOLS_JSON MANIFEST` | Compares a `tools/list` result against the manifest's `tool_schema_integrity` pin | `--accept` | No pin: prints the hash, exit 0. Drift: exit 1 unless `--accept`. `--accept` rewrites the manifest without comments |

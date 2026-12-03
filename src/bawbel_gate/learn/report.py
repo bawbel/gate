@@ -31,15 +31,23 @@ def render_report(obs_path: Path, out: TextIO) -> None:
                 f"  {tool['tool']:40s}  calls={tool['call_count']}  last={tool['last_seen']}\n"
             )
             arg_types: dict[str, set[str]] = defaultdict(set)
-            arg_prefixes: dict[str, list[str]] = defaultdict(list)
+            arg_lengths: dict[str, set[str]] = defaultdict(set)
+            arg_classes: dict[str, set[str]] = defaultdict(set)
             for a in tool["arg_observations"]:
                 arg_types[a["arg_path"]].add(a["value_type"])
-                if a["sample_prefix"]:
-                    arg_prefixes[a["arg_path"]].append(a["sample_prefix"])
+                # Only the shape is read. A file from an earlier version may hold argument text
+                # in sample_prefix; it is never copied.
+                if a.get("length_bucket"):
+                    arg_lengths[a["arg_path"]].add(a["length_bucket"])
+                if a.get("char_class"):
+                    arg_classes[a["arg_path"]].add(a["char_class"])
             for path, types in sorted(arg_types.items()):
-                prefixes = sorted(set(arg_prefixes[path]))[:3]
-                prefix_str = f"  samples={prefixes}" if prefixes else ""
-                out.write(f"    args.{path}: {sorted(types)}{prefix_str}\n")
+                shape = ""
+                if arg_lengths[path]:
+                    shape += f"  length={sorted(arg_lengths[path])}"
+                if arg_classes[path]:
+                    shape += f"  chars={sorted(arg_classes[path])}"
+                out.write(f"    args.{path}: {sorted(types)}{shape}\n")
 
 
 def _load(path: Path) -> list[dict]:
@@ -49,5 +57,7 @@ def _load(path: Path) -> list[dict]:
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if line:
-            records.append(json.loads(line))
+            record = json.loads(line)
+            if "server" in record:  # a header record holds no observations
+                records.append(record)
     return records

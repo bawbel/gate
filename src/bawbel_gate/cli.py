@@ -42,9 +42,19 @@ def main() -> None:
     help=f"Start the embedded console on HOST:PORT. Env: BAWBEL_CONSOLE_ADDR. "
          f"Default: {CONSOLE_DEFAULT_HOST}:{CONSOLE_DEFAULT_PORT}.",
 )
-def serve(config: Path, learn_mode: bool, console_addr: str | None) -> None:
+@click.option(
+    "--keep-argument-values", "keep_values", is_flag=True, default=False,
+    help="With --learn: also keep the first 32 characters of each string argument value, in "
+         "clear text, in learn.observations.jsonl (mode 0600).",
+)
+def serve(
+    config: Path, learn_mode: bool, console_addr: str | None, keep_values: bool = False
+) -> None:
     """Start the gate proxy (or in learning mode, a transparent recorder)."""
     from bawbel_gate.mux.config import load_config, ConfigError
+    if keep_values and not learn_mode:
+        click.echo("bawbel-gate: --keep-argument-values needs --learn", err=True)
+        sys.exit(2)
     try:
         cfg = load_config(config)
     except ConfigError as exc:
@@ -55,7 +65,14 @@ def serve(config: Path, learn_mode: bool, console_addr: str | None) -> None:
 
     if learn_mode:
         click.echo("bawbel-gate: learning mode active: enforcing NOTHING, recording everything")
-        _run_learn_serve(cfg, console_state)
+        if keep_values:
+            click.echo(
+                "bawbel-gate: warning: --keep-argument-values keeps the first 32 characters of "
+                "every string argument value in clear text in learn.observations.jsonl (mode "
+                "0600). Treat that file as sensitive.",
+                err=True,
+            )
+        _run_learn_serve(cfg, console_state, keep_values)
     else:
         click.echo("bawbel-gate: enforcement mode active")
         _run_enforce_serve(cfg, console_state)
@@ -87,11 +104,11 @@ def _start_console_server(addr: str, cfg) -> "ConsoleState":  # type: ignore[no-
     return state
 
 
-def _run_learn_serve(cfg, console_state) -> None:  # type: ignore[no-untyped-def]
+def _run_learn_serve(cfg, console_state, keep_values=False) -> None:  # type: ignore[no-untyped-def]
     """Transparent proxy with learning recorder. See DESIGN.md 7.5, mux/proxy.py."""
     from bawbel_gate.mux.proxy import run_learn
     try:
-        run_learn(cfg, console_state=console_state)
+        run_learn(cfg, console_state=console_state, keep_argument_values=keep_values)
     except KeyboardInterrupt:
         click.echo("bawbel-gate: stopped")
 
