@@ -4,7 +4,12 @@ Runtime enforcement for MCP agents. A deterministic proxy between the agent host
 MCP servers that enforces capability manifests, session taint, and a non-configurable
 rule-of-two trifecta invariant, with a hash-chained audit log.
 
-The gate never reads model output. Every decision is made on structured JSON-RPC.
+The gate does not read the model's prompts or replies. Every decision is made on structured
+JSON-RPC messages: the tool name, the argument values, the manifest, and the session taint.
+
+The gate enforces on the traffic routed through it. It does not confine an agent that has
+another route to the same actions: a shell, direct network access, or another MCP
+configuration.
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/bawbel/gate/blob/main/LICENSE)
 [![PyPI](https://img.shields.io/pypi/v/bawbel-gate)](https://pypi.org/project/bawbel-gate/)
@@ -88,8 +93,7 @@ argument guard hit is a deny, never a fallthrough to the next grant. Taint rules
 trifecta invariant can only move an effect down the lattice (`allow` to `approve` to
 `deny`), never up, so the manifest's base grants are a static ceiling on what a session
 can do. The trifecta step is not configurable: no manifest field, environment variable,
-or flag disables it. Every decision is appended to the hash-chained audit log, and no
-decision reads model output, only structured JSON-RPC.
+or flag disables it. Every decision is appended to the hash-chained audit log, and no decision uses the model's prompts or replies, only structured JSON-RPC messages.
 
 ## The problem
 
@@ -98,8 +102,8 @@ file, and a user message carry equal instruction authority inside the model, bec
 the model processes one token sequence with no privilege boundary. That is not
 fixable at the model layer. bawbel-gate fixes the consequence layer instead: a
 deterministic proxy between the agent host and its MCP servers that enforces
-per-component capability grants, session taint, and the trifecta invariant,
-regardless of what the model decides to do.
+per-component capability grants, session taint, and the trifecta invariant on the calls routed through it, regardless of what the model
+decides to do.
 
 ## Usage
 
@@ -119,12 +123,18 @@ bawbel-gate --version
 To check where a release came from before you rely on it, see
 [docs/VERIFYING-RELEASES.md](https://github.com/bawbel/gate/blob/main/docs/VERIFYING-RELEASES.md).
 
-The `ops` extra adds the OpenTelemetry exporter. Without it, decision spans are no-ops.
+The pinning example in step 5 uses `jq`. Install it with your package manager.
+
+The `ops` extra installs the OpenTelemetry exporter:
 
 ```bash
 pip install "bawbel-gate[ops]"
 export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
 ```
+
+In this version `serve` does not start the exporter, so installing the extra and setting the
+variable sends nothing (see Network behavior). In a measured run with a listener at that
+endpoint, `serve` and `serve --learn` opened 0 connections.
 
 Unreleased changes on the `develop` branch:
 
@@ -155,8 +165,10 @@ The [`ci` workflow](https://github.com/bawbel/gate/blob/develop/.github/workflow
 | macOS | 3.12 | `test (py3.12, macos-latest)` | supported |
 | Windows | 3.12 | `test (py3.12, windows-latest)` | not yet supported ([#116](https://github.com/bawbel/gate/issues/116)) |
 
-Windows runs as an experimental job: a failure there does not fail the workflow, and it fails today
-([#114](https://github.com/bawbel/gate/issues/114), [#105](https://github.com/bawbel/gate/issues/105)).
+Windows runs as an experimental job: a failure there does not fail the workflow. It passed on the latest runs on
+`develop` ([#114](https://github.com/bawbel/gate/issues/114) and
+[#105](https://github.com/bawbel/gate/issues/105), which tracked its failures, are closed).
+The job runs the test suite. It does not run an MCP client.
 Combinations that are not in the table (macOS and Windows on 3.10 and 3.11) are not tested. To compare the
 table with a run:
 
@@ -262,7 +274,8 @@ bawbel-gate learn synthesize --out manifests/draft/  # a draft per server
 ```
 
 `synthesize` overwrites an existing `<server>.cap.yaml` in the output directory. Write to a
-separate directory, review each draft, then copy it to the path `gate.yaml` names.
+separate directory, review each draft, then copy it to the path `gate.yaml` names. Note that `lint` also checks `manifests/draft/`
+when you run it on `manifests/`: it reports the drafts that do not pass.
 
 What a draft contains, and what to review:
 
@@ -386,13 +399,19 @@ Remove `--learn` from the client args. In each session:
 
 #### Approvals
 
-The terminal channel writes the approval prompt (tool, secret-redacted arguments, reason,
-taint classes, timeout) to stderr and reads the answer from stdin. When an MCP client
+The terminal channel writes the approval prompt (tool, arguments, reason, taint classes,
+timeout) to stderr and reads the answer from stdin. A string argument that the secret scan
+flags is shown as `<redacted:secret>`. Every other value is shown in full: a short password,
+a hexadecimal token, numbers and dictionary keys (the secret scan does not look at numbers
+or keys). When an MCP client
 launches the gate, stdin is the client's JSON-RPC stream, so the client's next message is
 read as the answer. The call is denied and audited as `approval_denied`, and the consumed
 client message gets no response. In a client-launched deployment, plan for every `approve`
-effect to resolve to `deny`. The `webhook` and `slack` channels pass config validation but
-are not implemented, and the console approval endpoint is not connected to the proxy.
+effect to resolve to `deny`. `serve` refuses the `webhook` and `slack` channels when it loads `gate.yaml`: it writes
+`bawbel-gate: config error: approval.channel 'slack' is not implemented; 'terminal' is the
+only channel available` to stderr and exits 1. A `webhook_url` with the terminal channel is
+not used, and `serve` warns on stderr. The console approval endpoint is not connected to the
+proxy.
 
 ### 7. Audit and operate
 
@@ -460,6 +479,35 @@ the session, which ends when the client disconnects.
 
 `serve --console 127.0.0.1:7317` starts the read-only console on loopback (see
 [Embedded console](https://github.com/bawbel/gate#embedded-console-m6)).
+
+### Known limits
+
+What the gate does today. Each item was checked by a command or a test, listed in the pull
+request that added this section.
+
+- The gate enforces on the traffic routed through it. It does not confine an agent that has
+  another route to the same actions: a shell, direct network access, or another MCP
+  configuration.
+- The audit record of a call is written after the call is forwarded. If the write fails, the
+  error is raised in the proxy loop and the call has already reached the server.
+- `audit verify` accepts a gap in `seq`: records numbered 1, 2 and 8 verify as an intact chain.
+- A tool description that changes during a session is not re-checked. The gate takes each
+  server's `tools/list` once, at session start, answers every later `tools/list` from that
+  list, and writes no `DRIFT_DETECTED` record for a change during a session.
+- Event types the gate writes: `SESSION_START`, `CALL_DECIDED`, `DRIFT_DETECTED`,
+  `SESSION_END`, `SESSION_CLEAR`.
+- Event types named in the code and never written: `TOOL_LIST`, `CALL_RECEIVED`,
+  `RESPONSE_RECEIVED`, `APPROVAL_GRANTED`, `APPROVAL_DENIED`, `APPROVAL_TIMEOUT`.
+- `posture` shows 0 for approval timeouts and chain gaps whatever the log holds, because it
+  counts them from event types the gate does not write. A call that times out is a
+  `CALL_DECIDED` record with the reason `approval_timeout`, which `posture` does not count. A
+  denied or timed-out approval is recorded as a deny, so it is not counted as a trifecta trip.
+- Upstream servers inherit the gate's environment. A variable set for the gate is visible to
+  every upstream process, whether or not `gate.yaml` mentions it.
+- Do not use `--console` under an MCP client: it writes the console URL line to stdout, the
+  JSON-RPC channel.
+- Argument text: the audit log holds the unsalted hash only, the approval prompt shows values
+  (see Approvals), and `serve` starts no OTel exporter.
 
 ### Not yet supported
 
@@ -541,12 +589,13 @@ and current hashes; it does not produce a diff.
 ### Audit log (M2)
 
 Append-only JSONL. Every record carries `hash = sha256(canonical(record) || prev)`.
-The chain is verified on demand (`bawbel-gate audit verify`). Argument payloads are
-hashed, never stored (`args_sha256`). The forensic record is local and
+The chain is verified on demand (`bawbel-gate audit verify`). In the audit log, argument payloads are hashed and not stored (`args_sha256` is the SHA-256
+of the canonical JSON of the arguments, with no salt, so a guess at the arguments can be
+confirmed by hashing it). The forensic record is local and
 tamper-evident against changes to single records. Catching removed final records or a full
 rewrite needs a head recorded elsewhere: see
 [Verifying a log you did not write](https://github.com/bawbel/gate#verifying-a-log-you-did-not-write).
-OTel decision spans (`ops` extra) are an operational feed on top of it.
+`serve` does not start the OTel exporter in this version, so it sends no span.
 
 ### Embedded console (M6)
 
@@ -617,12 +666,12 @@ warning naming `parse_error`; no deny is sent.
 ## Alertable events
 
 DESIGN.md 8.5 defines six event classes. The gate sends an event as an OTel span only
-when an OTel tracer is configured (`ops` extra); otherwise sending is a no-op. The audit
-log records the underlying decisions either way.
+when an OTel tracer is configured (`ops` extra); otherwise sending is a no-op. `serve` configures no tracer in this version, so it sends no
+event. The audit log records the underlying decisions either way.
 
 | Event | Default severity | Meaning | Emitted today |
 |---|---|---|---|
-| `gate.drift.detected` | high | Supply-chain mutation post-review | yes, at session start |
+| `gate.drift.detected` | high | Supply-chain mutation post-review | `DRIFT_DETECTED` in the audit log at session start; no span |
 | `gate.trifecta.trip` | medium | Injection precondition reached | no |
 | `gate.deny.burst` | medium | Agent probing outside granted surface | no |
 | `gate.secretscan.hit` | high | Exfiltration attempt via arguments | no |
@@ -665,10 +714,12 @@ list above against the imports in `src/`.
 
 ## Non-goals
 
-- Not a prompt filter. Every enforcement decision reads structured JSON-RPC only;
-  the gate never consults what the model said.
-- No fail-open mode, no configurable trifecta bypass, no "trust this server fully"
-  toggle.
+- Not a prompt filter. Every enforcement decision reads structured JSON-RPC messages only; the gate does not see
+the model's prompts or replies.
+- No mode in which an allow is the default: a tool with no grant, a failed condition and an
+  approval timeout are denies. No configurable trifecta bypass, no "trust this server fully"
+  toggle. The audit record of a call is written after the call is forwarded (see Known
+  limits).
 - No inbound connections to gates, ever, in any deployment shape.
 - No argument payloads in the audit log. Records carry `args_sha256`. Learning-mode
   observations are a separate file (Usage, step 3).
@@ -696,8 +747,7 @@ issue for a vulnerability.
 
 ## License
 
-Apache-2.0. The gate is fully standalone and open. bawbel-hub (fleet management for
-more than one gate) is the paid tier; see DESIGN.md 14 for the boundary.
+Apache-2.0. The gate is fully standalone and open.
 
 ## Contributing
 
