@@ -107,12 +107,15 @@ def _start_console_server(addr: str, cfg) -> "ConsoleState":  # type: ignore[no-
 
 def _warn_if_argument_text(obs: Path) -> None:
     """Say so when an observations file holds argument text (an earlier version, or the flag)."""
+    import shlex
     from bawbel_gate.learn.recorder import file_holds_argument_text
     if file_holds_argument_text(obs):
+        exact = obs.resolve()
+        delete = f'del "{exact}"' if sys.platform == "win32" else f"rm {shlex.quote(str(exact))}"
         click.echo(
-            f"bawbel-gate: warning: {obs} holds argument text in clear text (written by an "
-            "earlier version or with --keep-argument-values). Treat it as sensitive and delete "
-            "it after use.",
+            f"bawbel-gate: warning: {exact} holds argument text in clear text (written by an "
+            "earlier version or with --keep-argument-values). Treat it as sensitive. The gate "
+            f"does not change this file. To delete it, run: {delete}",
             err=True,
         )
 
