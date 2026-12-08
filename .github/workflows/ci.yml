@@ -4,14 +4,17 @@ on:
   pull_request:
     branches: [develop, main]
   push:
-    branches: [develop]
+    branches: [develop, main]
 
 permissions:
   contents: read
 
+# A pull request run cancels the run it supersedes. A push run has a group of its own (its
+# commit SHA), so a later push cannot cancel it or replace it as the pending run (issue #287).
+# Pushes to develop and to main both run, so the merge commit of a promotion is tested.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -78,9 +81,13 @@ jobs:
       - name: The wheel ships the py.typed marker
         run: unzip -l dist/*.whl | grep -q 'bawbel_gate/py.typed'
 
-  # The mypy run on src/ reports and does not block: its step has continue-on-error, so the
-  # job stays green and the count is in the job summary. Make it blocking once the errors are
-  # down to zero. The consumer step does fail the job: it checks that py.typed still works.
+  # The mypy run on src/ is a ratchet (issue #289). .github/mypy-baseline.txt holds two lines: the
+  # exact mypy version the job installs, and the number of errors it may report. The step
+  # passes while the count is at or below that number and fails when it goes up. A count below
+  # the number only prints a notice. When errors are fixed, or mypy is moved to a new version,
+  # change the file in the same pull request. The consumer step also fails the job: it checks
+  # that py.typed still works. It runs even when the ratchet fails, so one failure does not
+  # hide the other.
   typecheck:
     name: typecheck
     runs-on: ubuntu-latest
@@ -89,21 +96,68 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: Install with dev dependencies
-        run: python -m pip install -e ".[dev]"
-      - name: mypy on src/
-        continue-on-error: true
+      - name: Read .github/mypy-baseline.txt
         run: |
+          file=.github/mypy-baseline.txt
+          version=$(sed -n 1p "$file" | tr -d '[:space:]')
+          count=$(sed -n 2p "$file" | tr -d '[:space:]')
+          extra=$(sed -n '3,$p' "$file" | tr -d '[:space:]')
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+(\.[0-9]+)+$'; then
+            echo "::error file=$file,line=1::line 1 must be one exact mypy version such as 2.4.1, found '$version'"
+            exit 1
+          fi
+          if ! printf '%s' "$count" | grep -Eq '^[0-9]+$'; then
+            echo "::error file=$file,line=2::line 2 must be one whole number, found '$count'"
+            exit 1
+          fi
+          if [ -n "$extra" ]; then
+            echo "::error file=$file,line=3::the file must hold two lines, the mypy version and the error count"
+            exit 1
+          fi
+          echo "MYPY_VERSION=$version" >> "$GITHUB_ENV"
+          echo "MYPY_BASELINE=$count" >> "$GITHUB_ENV"
+      - name: Install with dev dependencies, mypy pinned to the baseline file's version
+        run: python -m pip install -e ".[dev]" "mypy==$MYPY_VERSION"
+      - name: mypy on src/ (the error count must not rise above the baseline)
+        run: |
+          installed=$(mypy --version | cut -d' ' -f2)
+          if [ "$installed" != "$MYPY_VERSION" ]; then
+            echo "::error::mypy $installed is installed but .github/mypy-baseline.txt names $MYPY_VERSION"
+            exit 1
+          fi
+          baseline=$MYPY_BASELINE
           status=0
           mypy > mypy.txt 2>&1 || status=$?
           cat mypy.txt
-          { echo "### mypy on src/"; echo; tail -n 1 mypy.txt; } >> "$GITHUB_STEP_SUMMARY"
-          exit $status
+          if [ "$status" -gt 1 ]; then
+            echo "::error::mypy exited with status $status, so no error count was reported"
+            exit 1
+          fi
+          count=$(grep -c ': error: ' mypy.txt || true)
+          if [ "$status" -eq 1 ] && [ "$count" -eq 0 ]; then
+            echo "::error::mypy exited with status 1 but no error line could be counted"
+            exit 1
+          fi
+          {
+            echo "### mypy on src/"
+            echo
+            echo "$(mypy --version): $count errors, baseline $baseline"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "mypy errors: $count, baseline: $baseline"
+          if [ "$count" -gt "$baseline" ]; then
+            echo "::error::mypy errors rose from $baseline to $count. Fix the new errors; do not raise the baseline."
+            exit 1
+          fi
+          if [ "$count" -lt "$baseline" ]; then
+            echo "::notice::mypy errors fell from $baseline to $count. Lower line 2 of .github/mypy-baseline.txt to $count."
+          fi
       - name: A consumer of the built package gets types
+        if: ${{ !cancelled() }}
         run: |
           python -m pip install build
           python -m build --wheel
           python -m venv /tmp/consumer-venv
-          /tmp/consumer-venv/bin/pip install mypy dist/*.whl
+          : "${MYPY_VERSION:?.github/mypy-baseline.txt was not read}"
+          /tmp/consumer-venv/bin/pip install "mypy==$MYPY_VERSION" dist/*.whl
           printf 'from bawbel_gate.policy.manifest import load_manifest\n' > /tmp/consumer.py
           cd /tmp && /tmp/consumer-venv/bin/mypy /tmp/consumer.py
