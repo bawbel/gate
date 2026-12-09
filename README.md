@@ -270,8 +270,9 @@ opens the file without following a symbolic link, sets mode 0600 on POSIX system
 ignores it) and writes a header record that says the file holds argument text. Treat a file
 written with that flag as sensitive and delete it after synthesis. A file written by an
 earlier version still holds argument text: `serve --learn`, `learn report` and `learn
-synthesize` name the file by its exact path and the command that deletes it, and do not
-change it. Run that command.
+synthesize` name the file by its exact path and the command that deletes it. They never
+rewrite or delete it, and `serve --learn` only appends to it. Run that command to remove the
+text.
 
 ### 4. Review and synthesize draft manifests
 

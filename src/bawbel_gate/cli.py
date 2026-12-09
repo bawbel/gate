@@ -115,7 +115,8 @@ def _warn_if_argument_text(obs: Path) -> None:
         click.echo(
             f"bawbel-gate: warning: {exact} holds argument text in clear text (written by an "
             "earlier version or with --keep-argument-values). Treat it as sensitive. The gate "
-            f"does not change this file. To delete it, run: {delete}",
+            "never rewrites or deletes this file, and serve --learn only appends to it. "
+            f"To delete it, run: {delete}",
             err=True,
         )
 
