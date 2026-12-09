@@ -46,7 +46,7 @@ class ApprovalConfig:
             )
         if self.channel != APPROVAL_CHANNEL_TERMINAL:
             raise ConfigError(
-                f"approval.channel must be terminal|webhook|slack, got {self.channel!r}"
+                f"approval.channel must be terminal, got {self.channel!r}"
             )
         if self.on_timeout != EFFECT_DENY:
             raise ConfigError("approval.on_timeout must be 'deny'; fail-open is not supported")

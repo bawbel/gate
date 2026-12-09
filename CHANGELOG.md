@@ -43,6 +43,14 @@ itemized here; this file picks up from that baseline.
   `webhook_url` with the terminal channel still loads and now writes a warning to stderr that never
   contains the URL. Migration: set `channel: terminal`, or drop the `approval.channel` key, in each
   `gate.yaml` that names `webhook` or `slack`.
+- **Behaviour change:** a capability manifest whose `approval.channel` is `webhook` or `slack` is
+  refused when the gate loads it (#306). `serve` and `serve --learn` write one stderr line that
+  names `approval.channel` and exit 1, and `lint` prints `W-UNENFORCED approval.channel` and keeps
+  its exit code. They used to load the manifest with no message, and nothing read the member. A
+  manifest that does not load for any reason now gives that one line and exit 1 in both modes,
+  where it used to print a traceback. The message for an unknown approval channel no longer offers
+  `webhook` and `slack`. Migration: set `channel: terminal`, or drop the `approval` member, in each
+  manifest that names `webhook` or `slack`.
 - The gate completes the MCP handshake with each upstream server (#27). `initialize`
   carries `protocolVersion`, `capabilities` and `clientInfo`, and
   `notifications/initialized` follows the response. A server that answers `initialize`
