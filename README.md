@@ -511,6 +511,8 @@ request that added this section.
   denied or timed-out approval is recorded as a deny, so it is not counted as a trifecta trip.
 - Upstream servers inherit the gate's environment. A variable set for the gate is visible to
   every upstream process, whether or not `gate.yaml` mentions it.
+- The gate governs tool calls. A server's startup code runs with the user's rights and is not
+  sandboxed: scan and review a server before you add it to `gate.yaml`, or run it isolated.
 - Do not use `--console` under an MCP client: it writes the console URL line to stdout, the
   JSON-RPC channel.
 - Argument text: the audit log holds the unsalted hash only, the approval prompt shows values
