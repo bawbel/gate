@@ -58,6 +58,10 @@ JSONRPC_METHOD_NOT_FOUND = -32601  # JSON-RPC 2.0 section 5.1; see DESIGN.md 3.3
 # --- MCP handshake (see DESIGN.md 3.3) ---
 MCP_PROTOCOL_VERSION = "2025-06-18"  # advertised to the host and sent to every upstream
 MCP_PEER_NAME = "bawbel-gate"  # serverInfo.name to the host, clientInfo.name to each upstream
+# The revision with no initialize handshake: a request declares it in params._meta, and the results
+# to it carry resultType, and on tools/list ttlMs and cacheScope (issue #304).
+MCP_STATELESS_PROTOCOL_VERSION = "2026-07-28"
+MCP_META_PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion"
 
 # --- Deny reasons: closed set (see DESIGN.md 6.2, docs/LANGUAGE.md) ---
 REASON_NO_GRANT = "no_grant"
