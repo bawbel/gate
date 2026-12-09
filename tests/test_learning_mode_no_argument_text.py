@@ -382,6 +382,27 @@ class TestOldFileIsLeftAlone:
             assert str(exact) in stderr
             assert _delete_command(exact) in stderr
 
+    @pytest.mark.parametrize(
+        "platform, command",
+        [("linux", "rm '{path}'"), ("win32", 'del "{path}"')],
+        ids=["posix-rm", "windows-del"],
+    )
+    def test_the_printed_delete_command_is_exactly_rm_or_del_and_the_file_is_not_rewritten(
+        self, tmp_path, capsys, monkeypatch, platform, command
+    ):
+        from bawbel_gate.cli import _warn_if_argument_text
+        workdir = tmp_path / "with space"
+        workdir.mkdir()
+        old = self._old_file(workdir)
+        before = old.read_bytes()
+        monkeypatch.setattr("bawbel_gate.cli.sys.platform", platform)
+        _warn_if_argument_text(old)
+        stderr = capsys.readouterr().err
+        assert command.format(path=old.resolve()) in stderr
+        assert "never rewrites or deletes this file, and serve --learn only appends to it" in stderr
+        assert "does not change this file" not in stderr
+        assert old.read_bytes() == before
+
     def test_report_and_synthesize_leave_the_old_file_unchanged(self, tmp_path):
         workdir = _gate_dir(tmp_path)
         path = self._old_file(workdir)
