@@ -55,6 +55,10 @@ def synthesize_manifests(obs_path: Path, out_dir: Path) -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     written = []
     for server, tools in sorted(by_server.items()):
+        if Path(server).name != server or server in ("", ".", ".."):
+            print(f"bawbel-gate: skipped server {server!r}: its name is not a plain file name",
+                  file=sys.stderr)
+            continue
         comments: list[str] = []
         manifest = _build_manifest(server, tools, comments)
         dest = out_dir / f"{server}.cap.yaml"
