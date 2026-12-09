@@ -11,7 +11,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import TextIO
 
-from bawbel_gate.learn.recorder import safe_arg_path
+from bawbel_gate.learn.recorder import CHAR_CLASSES, LENGTH_BUCKETS, closed_shape, safe_arg_path
 
 
 def render_report(obs_path: Path, out: TextIO) -> None:
@@ -41,10 +41,10 @@ def render_report(obs_path: Path, out: TextIO) -> None:
                 arg_types[a["arg_path"]].add(a["value_type"])
                 # Only the shape is read. A file from an earlier version may hold argument text
                 # in sample_prefix; it is never copied.
-                if a.get("length_bucket"):
-                    arg_lengths[a["arg_path"]].add(a["length_bucket"])
-                if a.get("char_class"):
-                    arg_classes[a["arg_path"]].add(a["char_class"])
+                if length := closed_shape(a.get("length_bucket"), LENGTH_BUCKETS):
+                    arg_lengths[a["arg_path"]].add(length)
+                if char_class := closed_shape(a.get("char_class"), CHAR_CLASSES):
+                    arg_classes[a["arg_path"]].add(char_class)
             for path, types in sorted(arg_types.items()):
                 shape = ""
                 if arg_lengths[path]:
