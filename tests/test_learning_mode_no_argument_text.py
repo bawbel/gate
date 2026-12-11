@@ -8,6 +8,7 @@ draft manifest, including when the observations file comes from an earlier versi
 from __future__ import annotations
 
 import json
+import shlex
 import shutil
 import subprocess
 import sys
@@ -349,3 +350,77 @@ class TestPlaceholderMatching:
         assert not grant.conditions_ok({"path": "README.md", "owner": "someone"})
         assert not grant.conditions_ok({"path": KEY_SHAPED, "owner": PASSWORD})
         assert grant.conditions_ok({"path": PLACEHOLDER, "owner": PLACEHOLDER})
+
+
+def _delete_command(path: Path) -> str:
+    if sys.platform == "win32":
+        return f'del "{path}"'
+    return f"rm {shlex.quote(str(path))}"
+
+
+class TestOldFileIsLeftAlone:
+    """The gate names the file and the delete command. It does not delete or rewrite the file."""
+
+    @staticmethod
+    def _old_file(workdir: Path) -> Path:
+        old = {"server": "files", "tool": "get_file", "call_count": 1, "last_seen": "2026-01-01",
+               "arg_observations": [{"arg_path": "path", "value_type": "str",
+                                     "sample_prefix": PASSWORD, "sample_len": len(PASSWORD)}]}
+        path = workdir / "learn.observations.jsonl"
+        path.write_text(json.dumps(old) + "\n", encoding="utf-8")
+        return path
+
+    def test_the_warning_names_the_exact_path_and_the_delete_command(self, tmp_path):
+        workdir = _gate_dir(tmp_path)
+        exact = self._old_file(workdir).resolve()
+        outputs = [
+            _cli(workdir, "learn", "report").stderr,
+            _cli(workdir, "learn", "synthesize", "--out", "drafts").stderr,
+            _learn_session(workdir).stderr,
+        ]
+        for stderr in outputs:
+            assert str(exact) in stderr
+            assert _delete_command(exact) in stderr
+
+    @pytest.mark.parametrize(
+        "platform, command",
+        [("linux", "rm '{path}'"), ("win32", 'del "{path}"')],
+        ids=["posix-rm", "windows-del"],
+    )
+    def test_the_printed_delete_command_is_exactly_rm_or_del_and_the_file_is_not_rewritten(
+        self, tmp_path, capsys, monkeypatch, platform, command
+    ):
+        from bawbel_gate.cli import _warn_if_argument_text
+        workdir = tmp_path / "with space"
+        workdir.mkdir()
+        old = self._old_file(workdir)
+        before = old.read_bytes()
+        monkeypatch.setattr("bawbel_gate.cli.sys.platform", platform)
+        _warn_if_argument_text(old)
+        stderr = capsys.readouterr().err
+        assert command.format(path=old.resolve()) in stderr
+        assert "never rewrites or deletes this file, and serve --learn only appends to it" in stderr
+        assert "does not change this file" not in stderr
+        assert old.read_bytes() == before
+
+    def test_report_and_synthesize_leave_the_old_file_unchanged(self, tmp_path):
+        workdir = _gate_dir(tmp_path)
+        path = self._old_file(workdir)
+        before = path.read_bytes()
+        mode = path.stat().st_mode & 0o777
+        _cli(workdir, "learn", "report")
+        _cli(workdir, "learn", "synthesize", "--out", "drafts")
+        assert path.read_bytes() == before
+        assert path.stat().st_mode & 0o777 == mode
+
+    def test_serve_learn_keeps_the_old_text_and_the_mode_and_only_appends(self, tmp_path):
+        workdir = _gate_dir(tmp_path)
+        path = self._old_file(workdir)
+        if sys.platform != "win32":
+            path.chmod(0o644)
+        before = path.read_bytes()
+        _learn_session(workdir)
+        after = path.read_bytes()
+        assert after.startswith(before) and len(after) > len(before)
+        if sys.platform != "win32":
+            assert path.stat().st_mode & 0o777 == 0o644

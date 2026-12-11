@@ -717,7 +717,9 @@ The flag changes what the observations file holds and nothing else: the report a
 manifest still copy no text.
 
 An observations file written by an earlier version, or with the flag, holds argument text.
-`serve --learn`, `learn report` and `learn synthesize` say so on stderr when they find one.
+`serve --learn`, `learn report` and `learn synthesize` say so on stderr when they find one. The
+warning names the exact path of the file and the command that deletes it; the gate does not
+delete the file, rewrite its text or change its mode.
 
 ## 8. Integrity pinning and drift detection
 
