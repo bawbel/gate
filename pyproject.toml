@@ -73,7 +73,7 @@ dev = [
     "mypy>=1.10",
     "types-PyYAML",
     "types-jsonschema",
-    "mcp>=1.23",  # tests/integration/test_sdk_handshake.py runs the gate against an SDK server
+    "mcp==2.3.0",  # the SDK that tests/integration/test_sdk_handshake.py and tests/test_mcp_2026_07_28_results.py run against
 ]
 ops = [
     "opentelemetry-sdk>=1.20",

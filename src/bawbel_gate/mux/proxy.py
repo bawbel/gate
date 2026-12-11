@@ -41,7 +41,7 @@ from bawbel_gate._const import (
     EVENT_SESSION_START,
     JSONRPC_METHOD_NOT_FOUND,
     MCP_PEER_NAME,
-    MCP_PROTOCOL_VERSION,
+    MCP_META_PROTOCOL_VERSION, MCP_PROTOCOL_VERSION, MCP_STATELESS_PROTOCOL_VERSION,
     REASON_DRIFT_SUSPENDED,
     REASON_NO_GRANT,
     TRIFECTA_PRIVATE_DATA,
@@ -88,7 +88,7 @@ def run_enforce(
         for message in read_messages(host_in):
             response = _dispatch_enforce(message, ctx, cfg, approval_input_fn)
             if response is not None:
-                write_message(host_out, response)
+                write_message(host_out, _declared_revision_result(message, response))
     except KeyboardInterrupt:
         pass
     finally:
@@ -112,7 +112,7 @@ def run_learn(
         for message in read_messages(host_in):
             response = _dispatch_learn(message, ctx, recorder)
             if response is not None:
-                write_message(host_out, response)
+                write_message(host_out, _declared_revision_result(message, response))
     except KeyboardInterrupt:
         pass
     finally:
@@ -421,6 +421,29 @@ def _dispatch_learn(message: dict, ctx: _ProxyContext, recorder: LearnRecorder) 
 # ---------------------------------------------------------------------------
 # Shared helpers
 # ---------------------------------------------------------------------------
+
+def _declared_revision_result(message: dict, response: dict) -> dict:
+    """Add the result fields MCP 2026-07-28 requires, when the request declares that revision.
+
+    The declaration is params._meta["io.modelcontextprotocol/protocolVersion"]. Any other request,
+    and any response that is not a result, goes back as it was. The values are the most
+    conservative the specification allows: a result that is complete, immediately stale
+    (ttlMs 0), and not to be shared between callers (cacheScope private). An upstream's own
+    resultType is kept.
+    """
+    params = message.get("params")
+    meta = params.get("_meta") if isinstance(params, dict) else None
+    result = response.get("result")
+    if not isinstance(meta, dict) or not isinstance(result, dict):
+        return response
+    if meta.get(MCP_META_PROTOCOL_VERSION) != MCP_STATELESS_PROTOCOL_VERSION:
+        return response
+    if message.get("method") == "tools/list":
+        result = {"resultType": "complete", "ttlMs": 0, "cacheScope": "private", **result}
+    elif message.get("method") == "tools/call":
+        result = {"resultType": "complete", **result}
+    return {**response, "result": result}
+
 
 def _initialize_result(request_id) -> dict:
     return {
