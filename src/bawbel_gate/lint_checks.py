@@ -5,7 +5,7 @@ See DESIGN.md 2.2 and 11.5. Warnings never change the exit code.
 
 from __future__ import annotations
 
-from bawbel_gate._const import UNENFORCED_WATCH_KINDS
+from bawbel_gate._const import APPROVAL_CHANNELS_RESERVED, UNENFORCED_WATCH_KINDS
 
 
 def unenforced_declarations(manifest: dict) -> list[str]:
@@ -21,4 +21,7 @@ def unenforced_declarations(manifest: dict) -> list[str]:
     for index, watch in enumerate(manifest.get("integrity_watch", [])):
         if watch.get("kind") in UNENFORCED_WATCH_KINDS:
             found.append(f"integrity_watch[{index}] (kind: {watch['kind']})")
+    channel = manifest.get("approval", {}).get("channel")
+    if channel in APPROVAL_CHANNELS_RESERVED:
+        found.append(f"approval.channel ({channel})")
     return found
