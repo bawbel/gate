@@ -124,19 +124,27 @@ def _warn_if_argument_text(obs: Path) -> None:
 def _run_learn_serve(cfg, console_state, keep_values=False) -> None:  # type: ignore[no-untyped-def]
     """Transparent proxy with learning recorder. See DESIGN.md 7.5, mux/proxy.py."""
     from bawbel_gate.mux.proxy import run_learn
+    from bawbel_gate.policy.manifest import ManifestError
     try:
         run_learn(cfg, console_state=console_state, keep_argument_values=keep_values)
     except KeyboardInterrupt:
         click.echo("bawbel-gate: stopped")
+    except ManifestError as exc:
+        click.echo(f"bawbel-gate: manifest error: {exc}", err=True)
+        sys.exit(1)
 
 
 def _run_enforce_serve(cfg, console_state) -> None:  # type: ignore[no-untyped-def]
     """Full enforcement proxy. See DESIGN.md 3.3, 5.2, mux/proxy.py."""
     from bawbel_gate.mux.proxy import run_enforce
+    from bawbel_gate.policy.manifest import ManifestError
     try:
         run_enforce(cfg, console_state=console_state)
     except KeyboardInterrupt:
         click.echo("bawbel-gate: stopped")
+    except ManifestError as exc:
+        click.echo(f"bawbel-gate: manifest error: {exc}", err=True)
+        sys.exit(1)
 
 
 # ---------------------------------------------------------------------------
