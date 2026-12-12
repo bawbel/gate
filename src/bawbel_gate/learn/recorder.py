@@ -145,6 +145,16 @@ def _char_class(text: str) -> str:
     return "other"
 
 
+# The values the two functions above write (DESIGN.md 7.5). A reader accepts nothing else.
+LENGTH_BUCKETS = frozenset({"0", "1-8", "9-32", "33-128", "129-1024", "1025+"})
+CHAR_CLASSES = frozenset({"empty", "digits", "alpha", "alnum", "path", "text", "other"})
+
+
+def closed_shape(value: object, allowed: frozenset[str]) -> str:
+    """The value if the recorder writes it, else "": a field read from a file is untrusted."""
+    return value if isinstance(value, str) and value in allowed else ""
+
+
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_-]{0,63}")
 
 
