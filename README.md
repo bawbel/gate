@@ -53,38 +53,42 @@ passes, including property, replay, and corpus tests. Releases are published to 
 
 ## How it works
 
-```mermaid
-flowchart TD
-    HOST["Agent host<br/>JSON-RPC tools/call"]
-    M["Capability manifest<br/>DESIGN.md 5.2 steps 1-4:<br/>grant match, conditions,<br/>argument guards"]
-    T["Session taint<br/>5.2 step 5: taint rules,<br/>lattice_min"]
-    TRI["Trifecta invariant<br/>5.2 step 6: third leg<br/>forces at least approve.<br/>Not configurable"]
-    A["Allow<br/>call reaches the server"]
-    AP["Approve<br/>human approval,<br/>timeout denies"]
-    D["Deny<br/>JSON-RPC error -32031<br/>with the deny reason"]
-    AUD[("Hash-chained audit log<br/>every decision,<br/>append only")]
-    SRV[("MCP servers")]
+```text
+                   Agent host: JSON-RPC tools/call
+                                 |
+                                 v
+              +--------------------------------------+
+              | Capability manifest                  |  no grant, failed condition
+              | DESIGN.md 5.2 steps 1-4: grant       |------ or guard hit ------+
+              | match, conditions, argument guards   |                          |
+              +--------------------------------------+                          |
+                                 |                                              |
+                                 v                                              |
+              +--------------------------------------+                          |
+              | Session taint                        |                          |
+              | 5.2 step 5: taint rules, lattice_min |                          |
+              +--------------------------------------+                          |
+                                 |                                              |
+                                 v                                              |
+              +--------------------------------------+                          |
+              | Trifecta invariant                   |                          |
+              | 5.2 step 6: the third leg forces at  |                          |
+              | least approve. Not configurable.     |                          |
+              +--------------------------------------+                          |
+                    |            |             |                                |
+                    v            v             v                                v
+         +--------------+  +-----------+  +--------------------------------------------+
+         | Allow        | y| Approve   |n | Deny                                       |
+         | the call     |<-| a person  |->| JSON-RPC error -32031 with the deny reason |
+         | reaches the  |  | answers   |  +--------------------------------------------+
+         | MCP server   |  +-----------+
+         +--------------+
+                |
+                v
+           MCP servers
 
-    HOST --> M --> T --> TRI
-    M -->|"no grant, failed condition, guard hit"| D
-    TRI --> A
-    TRI --> AP
-    TRI --> D
-    AP -->|granted| A
-    AP -->|"denied or timeout"| D
-    A --> SRV
-    A --> AUD
-    AP --> AUD
-    D --> AUD
-
-    classDef check fill:#EEEDFE,stroke:#534AB7,color:#26215C
-    classDef ok fill:#E1F5EE,stroke:#0F6E56,color:#04342C
-    classDef warn fill:#FAEEDA,stroke:#854F0B,color:#412402
-    classDef bad fill:#FCEBEB,stroke:#A32D2D,color:#501313
-    class M,T,TRI check
-    class A ok
-    class AP warn
-    class D bad
+   Approve: "yes" (y) goes to Allow; "no" or no answer before the timeout (n) goes to Deny.
+   Every decision (allow, approve, deny) is appended to the hash-chained audit log.
 ```
 
 Every `tools/call` passes three checks, in order. The capability manifest check covers
