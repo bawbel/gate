@@ -67,7 +67,7 @@ negpass "exit 2 and 'No such option': a flag that does not exist is refused"
 showpos '^bawbel-gate, version|\.whl$|editable lines'
 showneg 'No such option|^exit'
 run <<'RUN_END'
-python3 -m venv "$VENV" >/dev/null 2>&1 || { rm -rf "$VENV"; virtualenv -q "$VENV"; }
+"${PYTHON:-python3}" -m venv "$VENV" >/dev/null 2>&1 || { rm -rf "$VENV"; virtualenv -q -p "${PYTHON:-python3}" "$VENV"; }
 "$VENV/bin/python" -m pip wheel --no-deps -q -w "$BASE/dist" "$REPO"
 "$VENV/bin/python" -m pip install -q "$BASE"/dist/bawbel_gate-*.whl
 ls "$BASE/dist"
@@ -76,8 +76,8 @@ echo "editable lines: $("$VENV/bin/python" -m pip show bawbel-gate | grep -c 'Ed
 RUN_END
 expect <<'EXP_END'
 rc 0
-has ^bawbel-gate, version [0-9]+\.[0-9]+\.[0-9]+
-has bawbel_gate-[0-9.]+-py3-none-any\.whl
+has ^bawbel-gate, version [0-9]+\.[0-9]+\.[0-9]+([a-z]+[0-9]+)?(\.(post|dev)[0-9]+)*$
+has bawbel_gate-[0-9][^-]*-py3-none-any\.whl
 has editable lines: 0
 EXP_END
 neg <<'NEG_END'
@@ -908,7 +908,7 @@ run_block() {
   mkdir -p "$WORKD" "$HOMEDIR" "$OUTD"
   printf '%s\n' "$1" > "$BASE/.block.sh"
   (cd "$WORKD" && env -i HOME="$HOMEDIR" PATH="$VENV/bin:/usr/bin:/bin" TERM=dumb LC_ALL=C.UTF-8 \
-     PYTHONDONTWRITEBYTECODE=1 REPO="$REPO" BASE="$BASE" VENV="$VENV" WORK="$WORKD" \
+     PYTHONDONTWRITEBYTECODE=1 PYTHON="${PYTHON:-python3}" REPO="$REPO" BASE="$BASE" VENV="$VENV" WORK="$WORKD" \
      $TIMEOUT bash "$BASE/.block.sh") > "$2" 2>&1
   RC=$?
 }

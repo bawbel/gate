@@ -3,6 +3,7 @@ name: ci
 on:
   pull_request:
     branches: [develop, main]
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches: [develop, main]
 
@@ -27,16 +28,35 @@ jobs:
         os: [ubuntu-latest]
         python: ["3.10", "3.11", "3.12"]
         experimental: [false]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install with dev dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Test suite
+        run: python -m pytest -q
+
+  # macOS and Windows runners are slow to start, and a pull request used to wait on them or to
+  # see the job cancelled with no runner (issue #333). They run on every push to develop and
+  # main, and on a pull request that has the label full-matrix. The job names are the ones the
+  # job `test` always had.
+  test-other-os:
+    name: test (py${{ matrix.python }}, ${{ matrix.os }})
+    if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'full-matrix')
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
         include:
           - os: macos-latest
             python: "3.12"
             experimental: false
-          # Windows is unproven for a stdio proxy. It reports, and does not block, until it is.
-          # It has failed tests/test_m6_console.py::TestApprovalRegistry::test_expired_approval_not_retrievable
-          # in some runs and not others (issue #105).
           - os: windows-latest
             python: "3.12"
-            experimental: true
+            experimental: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
