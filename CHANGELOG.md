@@ -15,6 +15,9 @@ itemized here; this file picks up from that baseline.
 
 - Windows (Python 3.12) is supported: its CI job passed on every run for two weeks (two runs were
   cancelled by a newer push), and a failure there now fails the workflow.
+- The README installs `bawbel-gate` with `pipx`, then `uv tool`, then `pip` inside a virtualenv, because `pip install`
+  stops with `externally-managed-environment` on a Python that the operating system manages. It says that the MCP client needs
+  `bawbel-gate` on its `PATH`, and that the gate does not sandbox the servers it starts.
 
 ## [0.2.0rc1] - 2026-12-17
 

@@ -136,6 +136,10 @@ The MCP client config in step 2 starts `bawbel-gate` by name, so the client need
 uv put it in a bin directory of their own; if the tool says that directory is not on `PATH`, run `pipx ensurepath` or
 `uv tool update-shell`.
 
+If pipx says `File exists at ~/.local/bin/bawbel-gate`, an earlier `pip install --user` left a launcher there and pipx did not
+replace it, so the old command still runs. Remove that file, or run `pip uninstall bawbel-gate`, and then run
+`pipx install --force bawbel-gate`.
+
 To check where a release came from before you rely on it, see
 [docs/VERIFYING-RELEASES.md](https://github.com/bawbel/gate/blob/main/docs/VERIFYING-RELEASES.md).
 
@@ -179,7 +183,7 @@ The [`ci` workflow](https://github.com/bawbel/gate/blob/develop/.github/workflow
 | Linux | 3.11 | `test (py3.11, ubuntu-latest)` | supported |
 | Linux | 3.12 | `test (py3.12, ubuntu-latest)` | supported |
 | macOS | 3.12 | `test (py3.12, macos-latest)` | supported |
-| Windows | 3.12 | `test (py3.12, windows-latest)` | supported |
+| Windows | 3.12 | `test (py3.12, windows-latest)` | supported (the test suite passes in CI on every run). Not yet tried under an MCP client on Windows; a [first-run report](https://github.com/bawbel/gate/issues/new?template=first-run-report.yml) helps |
 
 Combinations that are not in the table (macOS and Windows on 3.10 and 3.11) are not tested. To compare the
 table with a run:
@@ -561,6 +565,8 @@ request that added this section.
   denied or timed-out approval is recorded as a deny, so it is not counted as a trifecta trip.
 - Upstream servers inherit the gate's environment. A variable set for the gate is visible to
   every upstream process, whether or not `gate.yaml` mentions it.
+- The gate does not sandbox the servers it starts: each runs as a child process with the gate's environment, files and
+  network.
 - The gate governs tool calls. A server's startup code runs with the user's rights and is not
   sandboxed: scan and review a server before you add it to `gate.yaml`, or run it isolated.
 - Do not use `--console` under an MCP client: it writes the console URL line to stdout, the

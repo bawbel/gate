@@ -36,7 +36,9 @@ cd try-it
 
 Without a virtualenv, `pipx install bawbel-gate` or `uv tool install bawbel-gate` installs `bawbel-gate` into an environment of
 its own and puts the command in a bin directory. If the tool says that directory is not on `PATH`, run `pipx ensurepath` or
-`uv tool update-shell`. Scene 11 also needs `bawbel-scanner`; install it the same way.
+`uv tool update-shell`. If pipx says `File exists at ~/.local/bin/bawbel-gate`, an earlier `pip install --user` left a launcher
+there: remove it, or run `pip uninstall bawbel-gate`, and then run `pipx install --force bawbel-gate`. Scene 11 also needs
+`bawbel-scanner`; install it the same way.
 
 Start from a fresh copy each time you run through the page: the scenes append to files in this directory.
 
