@@ -156,7 +156,7 @@ pre-commit run --all-files    # lint gate
 
 ### Supported platforms
 
-The [`ci` workflow](https://github.com/bawbel/gate/blob/develop/.github/workflows/ci.yml) runs the test suite on every pull request. A platform is listed as supported only while its job in that workflow passes. "Supported" here means the test suite passes there in CI.
+The [`ci` workflow](https://github.com/bawbel/gate/blob/develop/.github/workflows/ci.yml) runs the Linux test jobs on every pull request, and the macOS and Windows jobs on every push to `develop` and `main` and on a pull request that has the label `full-matrix`. A platform is listed as supported only while its job in that workflow passes. "Supported" here means the test suite passes there in CI.
 
 | Platform | Python | CI job | Status |
 |---|---|---|---|
