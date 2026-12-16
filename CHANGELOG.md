@@ -37,6 +37,8 @@ itemized here; this file picks up from that baseline.
   change the exit code.
 ### Fixed
 
+- `serve --console` and `hub serve` no longer wait for a reverse DNS lookup of the bind address
+  at startup (#331).
 - **Behaviour change:** `approval.channel: webhook` and `slack` are refused at config load, and
   `serve` stops with `bawbel-gate: config error: approval.channel 'slack' is not implemented;
   'terminal' is the only channel available` and exit 1 (#239). They used to load with no error and
