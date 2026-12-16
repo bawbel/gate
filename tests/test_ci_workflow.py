@@ -112,3 +112,10 @@ def test_the_docs_do_not_call_windows_experimental():
 @pytest.mark.parametrize("name", ["lint", "wheel", "typecheck"])
 def test_the_other_jobs_are_not_conditional(name):
     assert "if" not in _job(name)
+
+
+def test_the_windows_row_says_it_is_untried_under_an_mcp_client_and_links_the_report_form():
+    row = re.search(r"^\| Windows \| 3\.12 \| .*$", README, re.M).group(0)
+    assert "supported (the test suite passes in CI on every run)" in row
+    assert "Not yet tried under an MCP client on Windows" in row
+    assert "https://github.com/bawbel/gate/issues/new?template=first-run-report.yml" in row
