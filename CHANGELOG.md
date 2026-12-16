@@ -9,7 +9,7 @@ engine, integrity pinning, operations layer, embedded console, and bawbel-hub)
 is described in docs/IMPLEMENTATION_STATUS.md rather than
 itemized here; this file picks up from that baseline.
 
-## [Unreleased]
+## [0.2.0rc1] - 2026-12-16
 
 ### Changed
 
@@ -148,6 +148,6 @@ First release on PyPI: `pip install bawbel-gate`.
   ruleset: required signed commits, required PR review) hygiene that was
   previously either aspirational or entirely absent.
 
-[Unreleased]: https://github.com/bawbel/gate/compare/v0.1.1...HEAD
+[0.2.0rc1]: https://github.com/bawbel/gate/compare/v0.1.0...v0.2.0rc1
 [0.1.1]: https://github.com/bawbel/gate/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/bawbel/gate/releases/tag/v0.1.0

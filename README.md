@@ -14,7 +14,7 @@ configuration.
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/bawbel/gate/blob/main/LICENSE)
 [![PyPI](https://img.shields.io/pypi/v/bawbel-gate)](https://pypi.org/project/bawbel-gate/)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://github.com/bawbel/gate/blob/main/pyproject.toml)
-[![Status](https://img.shields.io/badge/status-alpha%20(0.1.x)-orange)](https://github.com/bawbel/gate#status-v010-feature-complete-pre-release)
+[![Status](https://img.shields.io/badge/status-alpha%20(0.1.x)-orange)](https://github.com/bawbel/gate#status-v020rc1-feature-complete-pre-release)
 [![Tests](https://img.shields.io/badge/tests-passing-brightgreen)](https://github.com/bawbel/gate#install-development)
 [![Fail-closed](https://img.shields.io/badge/fail--closed-enforced-critical)](https://github.com/bawbel/gate/blob/main/DESIGN.md)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/bawbel/gate/badge)](https://scorecard.dev/viewer/?uri=github.com/bawbel/gate)
@@ -42,7 +42,7 @@ what is not supported yet; [Commands](https://github.com/bawbel/gate#commands) l
 If you try it on your own setup, the [first-run report](https://github.com/bawbel/gate/issues/new?template=first-run-report.yml)
 form asks which step you reached and how long it took. Nothing is collected beyond what you type into it.
 
-## Status: v0.1.0 feature-complete (pre-release)
+## Status: v0.2.0rc1 feature-complete (pre-release)
 
 The enforcement core (policy engine, taint tracking, trifecta invariant, audit chain),
 integrity pinning, learning mode, the embedded console, and the bawbel-hub server are
