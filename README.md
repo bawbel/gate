@@ -22,15 +22,19 @@ configuration.
 [Design](https://github.com/bawbel/gate/blob/main/DESIGN.md) · [Architecture](https://github.com/bawbel/gate/blob/main/ARCHITECTURE.md) · [Security](https://github.com/bawbel/gate/blob/main/SECURITY.md) · [Contributing](https://github.com/bawbel/gate/blob/main/CONTRIBUTING.md)
 
 ```bash
-pip install bawbel-gate
-pip install --pre bawbel-gate   # the 0.2.0rc1 release candidate
+pipx install bawbel-gate
+pipx install bawbel-gate==0.2.0rc1   # the 0.2.0rc1 release candidate
+uv tool install bawbel-gate          # an alternative to pipx
+pip install bawbel-gate              # inside a virtualenv
+pip install --pre bawbel-gate        # the 0.2.0rc1 release candidate, inside a virtualenv
 
 bawbel-gate serve --config gate.yaml --learn         # observe, enforce nothing
 bawbel-gate learn synthesize --out manifests/draft/  # draft manifests
 bawbel-gate serve --config gate.yaml                 # enforce
 ```
 
-`serve` is launched by your MCP client, not run by hand. Before the first `serve`, write
+`serve` is launched by your MCP client, not run by hand, and the client config must call the
+`bawbel-gate` that is on `PATH`: pipx puts it there. Before the first `serve`, write
 `gate.yaml` and one manifest per server. [Usage](https://github.com/bawbel/gate#usage) walks through each step and lists
 what is not supported yet; [Commands](https://github.com/bawbel/gate#commands) lists every command and option.
 
@@ -112,14 +116,25 @@ upstream servers' tools reach the client as `{server}__{tool}`.
 
 ### Install
 
-From [PyPI](https://pypi.org/project/bawbel-gate/) (Python 3.10 or later):
+From [PyPI](https://pypi.org/project/bawbel-gate/) (Python 3.10 or later). `bawbel-gate` is a command line tool, so
+install it with pipx or uv, which keep it in a virtual environment of its own:
 
 ```bash
-pip install bawbel-gate
+pipx install bawbel-gate
+uv tool install bawbel-gate    # an alternative to pipx
+pip install bawbel-gate        # inside a virtualenv
 bawbel-gate --version
 ```
 
-For the 0.2.0rc1 release candidate: `pip install --pre bawbel-gate`
+`pip install` outside a virtualenv stops with `externally-managed-environment` (PEP 668) on a Python that is marked as
+externally managed, such as the system Python of Ubuntu 24.04.
+
+For the 0.2.0rc1 release candidate: `pipx install bawbel-gate==0.2.0rc1`, or `pip install --pre bawbel-gate` inside a
+virtualenv.
+
+The MCP client config in step 2 starts `bawbel-gate` by name, so the client needs `bawbel-gate` on its `PATH`. pipx and
+uv put it in a bin directory of their own; if the tool says that directory is not on `PATH`, run `pipx ensurepath` or
+`uv tool update-shell`.
 
 To check where a release came from before you rely on it, see
 [docs/VERIFYING-RELEASES.md](https://github.com/bawbel/gate/blob/main/docs/VERIFYING-RELEASES.md).
@@ -129,7 +144,7 @@ The pinning example in step 5 uses `jq`. Install it with your package manager.
 The `ops` extra installs the OpenTelemetry exporter:
 
 ```bash
-pip install "bawbel-gate[ops]"
+pipx install "bawbel-gate[ops]"
 export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
 ```
 
@@ -140,7 +155,7 @@ endpoint, `serve` and `serve --learn` opened 0 connections.
 Unreleased changes on the `develop` branch:
 
 ```bash
-pip install "git+https://github.com/bawbel/gate.git@develop"
+pipx install "git+https://github.com/bawbel/gate.git@develop"
 ```
 
 ### Install (development)

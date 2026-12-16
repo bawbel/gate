@@ -34,6 +34,10 @@ cp gate/docs/examples/try-it/* try-it/
 cd try-it
 ```
 
+Without a virtualenv, `pipx install bawbel-gate` or `uv tool install bawbel-gate` installs `bawbel-gate` into an environment of
+its own and puts the command in a bin directory. If the tool says that directory is not on `PATH`, run `pipx ensurepath` or
+`uv tool update-shell`. Scene 11 also needs `bawbel-scanner`; install it the same way.
+
 Start from a fresh copy each time you run through the page: the scenes append to files in this directory.
 
 ## Scene 1: install and version
