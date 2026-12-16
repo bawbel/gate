@@ -164,12 +164,8 @@ The [`ci` workflow](https://github.com/bawbel/gate/blob/develop/.github/workflow
 | Linux | 3.11 | `test (py3.11, ubuntu-latest)` | supported |
 | Linux | 3.12 | `test (py3.12, ubuntu-latest)` | supported |
 | macOS | 3.12 | `test (py3.12, macos-latest)` | supported |
-| Windows | 3.12 | `test (py3.12, windows-latest)` | not yet supported ([#116](https://github.com/bawbel/gate/issues/116)) |
+| Windows | 3.12 | `test (py3.12, windows-latest)` | supported |
 
-Windows runs as an experimental job: a failure there does not fail the workflow. It passed on the latest runs on
-`develop` ([#114](https://github.com/bawbel/gate/issues/114) and
-[#105](https://github.com/bawbel/gate/issues/105), which tracked its failures, are closed).
-The job runs the test suite. It does not run an MCP client.
 Combinations that are not in the table (macOS and Windows on 3.10 and 3.11) are not tested. To compare the
 table with a run:
 

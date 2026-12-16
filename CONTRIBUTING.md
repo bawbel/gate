@@ -146,10 +146,10 @@ preserves behavior), say so in the PR and explain why.
   that adds approval prompts on the benign workload corpus is a regression, not a
   feature. CI runs the whole suite (property, replay, and corpus tests included) on
   Linux with Python 3.10 to 3.12, the pre-commit lint, a wheel install, and code,
-  dependency, and secret scans. It runs the suite on macOS with 3.12, and on Windows
-  (an experimental job that does not fail the workflow), on every push to `develop`
-  and `main`, and on a pull request only when the pull request has the label
-  `full-matrix`. Still paste your local results into the PR
+  dependency, and secret scans. It runs the suite on macOS and on Windows, both with
+  3.12, on every push to `develop` and `main`, and on a pull request only when the
+  pull request has the label `full-matrix`. A failure on either fails the workflow.
+  Still paste your local results into the PR
   template's Verification block, so a reviewer sees what you ran.
 - Give the label `full-matrix` to a release pull request, and to a pull request that
   changes `mux/`, `console/`, `hub/`, `_http.py` or `cli.py`, so that macOS and Windows
