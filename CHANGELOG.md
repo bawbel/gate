@@ -9,7 +9,7 @@ engine, integrity pinning, operations layer, embedded console, and bawbel-hub)
 is described in docs/IMPLEMENTATION_STATUS.md rather than
 itemized here; this file picks up from that baseline.
 
-## [0.2.0rc1] - 2026-12-16
+## [0.2.0rc1] - 2026-12-17
 
 0.1.1 was prepared but never tagged or published; its changes first ship here.
 
