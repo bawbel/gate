@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
 import yaml
 
-RAW = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "ci.yml").read_text(
-    encoding="utf-8"
-)
+ROOT = Path(__file__).resolve().parent.parent
+RAW = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+README = (ROOT / "README.md").read_text(encoding="utf-8")
+CONTRIBUTING = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
 WORKFLOW = yaml.safe_load(RAW)
 JOB_NAME = "test (py${{ matrix.python }}, ${{ matrix.os }})"
 CONDITION = (
@@ -55,7 +57,7 @@ def test_job_test_other_os_runs_macos_and_windows_with_the_same_job_names():
     job = _job("test-other-os")
     assert job["strategy"]["matrix"]["include"] == [
         {"os": "macos-latest", "python": "3.12", "experimental": False},
-        {"os": "windows-latest", "python": "3.12", "experimental": True},
+        {"os": "windows-latest", "python": "3.12", "experimental": False},
     ]
     assert job["name"] == JOB_NAME == _job("test")["name"]
     assert _names(job) == {"test (py3.12, macos-latest)", "test (py3.12, windows-latest)"}
@@ -74,9 +76,37 @@ def test_both_test_jobs_have_the_same_steps_and_action_pins():
     assert pins and all(len(p.split("@")[1]) == 40 for p in pins), pins
 
 
-def test_the_windows_entry_keeps_its_comment():
-    assert "Windows is unproven for a stdio proxy" in RAW
-    assert "(issue #105)" in RAW
+def test_a_windows_failure_fails_the_workflow_and_no_stale_comment_is_left():
+    # Windows met the rule of #116: its job was green for two weeks.
+    include = _job("test-other-os")["strategy"]["matrix"]["include"]
+    assert [e["experimental"] for e in include if e["os"] == "windows-latest"] == [False]
+    assert "Windows is unproven" not in RAW
+    assert "(issue #105)" not in RAW
+
+
+def _experimental_flags() -> dict[str, bool]:
+    """CI job name -> whether a failure of that job is allowed not to fail the workflow."""
+    flags = {}
+    matrix = _job("test")["strategy"]["matrix"]
+    for os_name in matrix["os"]:
+        for python in matrix["python"]:
+            flags[f"test (py{python}, {os_name})"] = matrix["experimental"][0]
+    for entry in _job("test-other-os")["strategy"]["matrix"]["include"]:
+        flags[f"test (py{entry['python']}, {entry['os']})"] = entry["experimental"]
+    return flags
+
+
+def test_the_readme_table_lists_every_ci_job_and_says_supported_for_the_blocking_ones():
+    rows = re.findall(r"^\| \w+ \| [\d.]+ \| `(test \([^`]+\))` \| (.+?) \|$", README, re.M)
+    flags = _experimental_flags()
+    assert {name for name, _ in rows} == set(flags)
+    for name, status in rows:
+        assert status.startswith("supported") == (not flags[name]), (name, status)
+
+
+def test_the_docs_do_not_call_windows_experimental():
+    assert "Windows runs as an experimental job" not in README
+    assert "an experimental job that does not fail the workflow" not in CONTRIBUTING
 
 
 @pytest.mark.parametrize("name", ["lint", "wheel", "typecheck"])
