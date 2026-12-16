@@ -803,7 +803,7 @@ python3 msgs.py call:fm__add:'{"a":2,"b":3}' | bawbel-gate serve -c gate-fm.yaml
 **Expect** (captured, exit 0)
 
 ```text
-fastmcp 4.2.7
+fastmcp 4.2.10
 1 initialize bawbel-gate
 2 tools: ['fm__add']
 3 result 5
@@ -1236,7 +1236,7 @@ Captured:
 ```text
 stderr: non-JSON lines: 2
     bawbel-gate: enforcement mode active
-    bawbel-gate: session end -- chain head sha256:309ab851b2ac455c96c55f8098eda81f78eb53fe833e
+    bawbel-gate: session end -- chain head sha256:f103535252651b0e2246cb6350f27a2cef3935204807
 ```
 
 **Cleanup** none
