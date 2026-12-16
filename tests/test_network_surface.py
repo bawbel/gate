@@ -33,6 +33,8 @@ NETWORK_MODULES = (
 # file (relative to src/) -> the network-capable modules it imports. Change this list and the
 # README section together.
 EXPECTED = {
+    # The listener class that `serve --console` and `hub serve` share. It binds; it never connects.
+    "bawbel_gate/_http.py": {"http.server", "socketserver"},
     "bawbel_gate/cli.py": {"urllib.request"},  # `enroll`: one outbound HTTP POST
     "bawbel_gate/console/server.py": {"http.server"},  # `serve --console`: a listener
     # `hub serve`: a listener. `socket` only half-closes a connection after an early refusal.
@@ -44,6 +46,7 @@ EXPECTED = {
 
 # A phrase the README section must contain for each file above.
 DOCUMENTED_AS = {
+    "bawbel_gate/_http.py": "serve --console",
     "bawbel_gate/cli.py": "bawbel-gate enroll",
     "bawbel_gate/console/server.py": "serve --console",
     "bawbel_gate/hub/server.py": "hub serve",
