@@ -6,7 +6,7 @@ All notable changes to this project are documented here. Format follows
 
 0.1.0 is the first release. The M0-M7 build (project scaffold through policy
 engine, integrity pinning, operations layer, embedded console, and bawbel-hub)
-is documented as milestones in README's "What is built" table rather than
+is described in docs/IMPLEMENTATION_STATUS.md rather than
 itemized here; this file picks up from that baseline.
 
 ## [Unreleased]

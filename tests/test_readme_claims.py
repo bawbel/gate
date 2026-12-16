@@ -74,7 +74,7 @@ def test_the_readme_says_enforcement_covers_the_routed_traffic_only():
 
 
 def test_the_audit_log_text_says_the_argument_hash_has_no_salt():
-    flat = " ".join(_section("Audit log (M2)").split())
+    flat = " ".join(_section("7. Audit and operate").split())
     assert "no salt" in flat
 
 
