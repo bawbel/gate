@@ -13,7 +13,7 @@ that is unverified. Windows is out of scope.
 Every **Expect** block and every **Captured** block below was captured by running the step, in a
 fresh environment, by `scripts/manual_test.sh --markdown`. Nothing was written from DESIGN.md or from
 memory. Where the code and the documentation disagree, the guide shows what the code did and the
-step fails. A failing step is a finding, not a typo. At the capture commit one step fails: S-01.
+step fails. A failing step is a finding, not a typo. At the capture commit one step failed: S-01. Steps S-01 and P-05 were captured again on the tree that moved the mode banner to stderr, and every step passes there.
 
 An output line that varies from run to run (a session id, a timestamp, a hash) is shown as it was
 captured. The **Pass if** line says what must hold.
@@ -73,10 +73,10 @@ headings of DESIGN.md, and the names under `tests/`.
 | Posture report | `posture` | PO-01 | covered |
 | Learning mode: record, report, synthesise | `serve --learn`, `learn report`, `learn synthesize` | LN-01 | covered |
 | Learning mode for a set duration (DESIGN.md 11.5 shows `learn --duration 7d`) | none | LN-01, negative | designed, not built |
-| stdout is JSON-RPC only | `serve` | S-01 | covered, and the step fails on this commit |
-| Merge an AVE mitigation stanza into a manifest | `harden` | none | private until disclosure |
-| The `verify` command | `verify` | none | private until disclosure |
-| Integrity pinning and drift reports (DESIGN.md 8.1 to 8.3) | none | none | private until disclosure |
+| the mode banner goes to stderr and stdout carries JSON-RPC, without `--console` | `serve` | S-01 | covered |
+| Merge an AVE mitigation stanza into a manifest | `harden` | none | not covered by a step in this guide; `tests/test_m3_integrity.py` runs it |
+| The `verify` command | `verify` | none | not covered by a step in this guide; `tests/test_verify_pin_location.py` and `tests/test_m3_integrity.py` run it |
+| Integrity pinning and drift reports (DESIGN.md 8.1 to 8.3) | none | none | not covered by a step in this guide; `tests/test_pin_enforcement_e2e.py`, `tests/replay/test_tool_schema_drift.py` and `tests/replay/test_tool_schema_pin_in_manifest_file.py` run it |
 | The local operator API, an option of `serve` (DESIGN.md 13.1) | none | none | not covered in this version of the guide |
 | bawbel-hub: enroll, hub serve, hub token | `enroll`, `hub serve`, `hub token` | none | QA-2, after the Hub work lands |
 | Decision API | `decide` | A-03, negative | specification in a draft, not built |
@@ -89,8 +89,6 @@ headings of DESIGN.md, and the names under `tests/`.
 | OpenTelemetry export (DESIGN.md 8.5) | none | none | not covered: needs an OTLP collector |
 | Flagship demo `examples/rug-pull-exfil/` | none | none | held |
 | The automated suite: `tests/property`, `tests/replay`, `tests/corpus`, `tests/integration`, `tests/test_m1` to `tests/test_m7`, and the rest | `pytest` | none | run `pytest`, see docs/TESTING.md |
-
-"Private until disclosure" means the step is not in this public guide and has no detail here.
 
 ## The steps
 
@@ -805,7 +803,7 @@ python3 msgs.py call:fm__add:'{"a":2,"b":3}' | bawbel-gate serve -c gate-fm.yaml
 **Expect** (captured, exit 0)
 
 ```text
-fastmcp 4.2.4
+fastmcp 4.2.7
 1 initialize bawbel-gate
 2 tools: ['fm__add']
 3 result 5
@@ -826,7 +824,7 @@ Captured:
 
 ```text
 exit 1
-stdout lines that are not JSON: 1
+stdout lines that are not JSON: 0
 ```
 
 **Cleanup** none
@@ -1205,7 +1203,7 @@ exit 2
 
 **Cleanup** none
 
-### STEP S-01  stdout carries JSON-RPC only while serve runs, text goes to stderr
+### STEP S-01  the mode banner goes to stderr and stdout carries JSON-RPC, without --console
 
 **Proves** an MCP client reads the gate's stdout as a JSON-RPC stream, so any other line there breaks the client
 
@@ -1222,13 +1220,12 @@ python3 nonjson.py serve-out.txt stdout
 **Expect** (captured, exit 0)
 
 ```text
-stdout: non-JSON lines: 1
-    bawbel-gate: enforcement mode active
+stdout: non-JSON lines: 0
 ```
 
 **Pass if** 0 lines on stdout that are not JSON
 
-**Negative** stderr has non-JSON lines (the session-end line), so the same count on stderr is not 0
+**Negative** stderr has non-JSON lines (the banner and the session-end line), so the same count on stderr is not 0
 
 ```bash
 python3 nonjson.py serve-err.txt stderr
@@ -1237,8 +1234,9 @@ python3 nonjson.py serve-err.txt stderr
 Captured:
 
 ```text
-stderr: non-JSON lines: 1
-    bawbel-gate: session end -- chain head sha256:bee3192a98d98f0e2a505e108bd3e8165cd5c74875df
+stderr: non-JSON lines: 2
+    bawbel-gate: enforcement mode active
+    bawbel-gate: session end -- chain head sha256:309ab851b2ac455c96c55f8098eda81f78eb53fe833e
 ```
 
 **Cleanup** none
@@ -1266,4 +1264,4 @@ stderr: non-JSON lines: 1
 | C-01 | clear appends a SESSION_CLEAR record and the chain still verifies | ok | ok | PASS |
 | PO-01 | posture summarises an audit log, and refuses a log that is not there | ok | ok | PASS |
 | LN-01 | learning mode records and enforces nothing, report and synthesize use the record | ok | ok | PASS |
-| S-01 | stdout carries JSON-RPC only while serve runs, text goes to stderr | FAILED | ok | FAIL |
+| S-01 | the mode banner goes to stderr and stdout carries JSON-RPC, without --console | ok | ok | PASS |
