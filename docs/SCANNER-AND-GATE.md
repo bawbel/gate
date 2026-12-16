@@ -96,7 +96,7 @@ Bawbel Scanner v1.3.0  ·  github.com/bawbel/scanner
 
 The gate is launched by an MCP client in real use. Here the five JSON-RPC lines are sent by `printf`. `files__get_file` is allowed and is
 forwarded. `files__delete_all` has no grant, so it is denied (`resolved` is the reason for the `"*"` deny grant), and `tools/list` does not
-list it. The first line is the gate's banner, which it writes to standard output.
+list it. The first line is the gate's banner, which it writes to standard error.
 
 ```
 $ printf '%s\n' \

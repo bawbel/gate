@@ -20,7 +20,7 @@ seed:    20261126 (for the random strings). The adversarial strings are built fr
 | Shannon entropy of the whole value | `policy/manifest.py:285`, `:290-295` | the same strings. It is a count, not a pattern, and is timed here because it shares the 5 ms budget |
 | `fnmatch` glob, written by the manifest author | `policy/manifest.py:36` (a condition's `pattern`, matched against `str(value)` of an argument) and `:96` (`applies_to`, matched against the tool name) | caller-supplied strings. `fnmatch` compiles the glob to a regular expression |
 | Approval prompt redaction | `policy/approval.py:20`, `:34` | calls `_secret_scan` on an argument string, so it has the same cost |
-| Route patterns | `hub/server.py:34-35`, `console/server.py:236-237` | URL paths on the Hub and the console: anchored, with one character class. Not timed: they cannot backtrack across a delimiter (UNVERIFIED by run) |
+| Route patterns | `hub/server.py:34-35`, `console/server.py:237-238` | URL paths on the Hub and the console: anchored, with one character class. Not timed: they cannot backtrack across a delimiter (UNVERIFIED by run) |
 
 No other `re` or `fnmatch` call exists under `src/` on caller or upstream data: `git grep -n "re\.\(compile\|search\|match\|sub\|findall\)"` and `fnmatch`
 over `src/` finds only the lines above (`cli.py:238` is a file glob over a directory, not data). The JSON parse of every line is not a pattern.

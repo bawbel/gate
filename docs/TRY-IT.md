@@ -81,7 +81,7 @@ Shows a good manifest passing, a broken one failing with the schema's own messag
 
 The gate is a stdio MCP server that an MCP client launches. Here a file of fixed JSON-RPC lines plays the client. `gate.a.yaml` puts the
 gate in front of one stub server, `notes`, with a manifest that allows one tool and denies the rest. The first output line is the banner,
-which the gate writes to standard output, and the last is the chain head of its audit log, written to standard error.
+which the gate writes to standard error, and the last is the chain head of its audit log, also written to standard error.
 
 ```bash try-it
 bawbel-gate serve -c gate.a.yaml < start.jsonl 2>&1

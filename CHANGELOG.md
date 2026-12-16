@@ -42,6 +42,8 @@ itemized here; this file picks up from that baseline.
   `docs/THREAT_MODEL.md` (#45).
 ### Fixed
 
+- `serve --console` and `hub serve` no longer wait for a reverse DNS lookup of the bind address
+  at startup (#331).
 - **Behaviour change:** `approval.channel: webhook` and `slack` are refused at config load, and
   `serve` stops with `bawbel-gate: config error: approval.channel 'slack' is not implemented;
   'terminal' is the only channel available` and exit 1 (#239). They used to load with no error and
@@ -58,6 +60,13 @@ itemized here; this file picks up from that baseline.
   where it used to print a traceback. The message for an unknown approval channel no longer offers
   `webhook` and `slack`. Migration: set `channel: terminal`, or drop the `approval` member, in each
   manifest that names `webhook` or `slack`.
+- The tool-schema pin is read from `subject.tool_schema_integrity`, where DESIGN.md 4.1 and the
+  manifest schema put it. A manifest that stores its pin there enforces it: a server whose
+  `tools/list` no longer matches is suspended at the start of the session. `verify --accept`
+  writes the pin under `subject`, moves a pin found at the top level under `subject`, and stores
+  the current hash when the top-level field is null; `verify` without `--accept` exits 1 for a pin
+  at the top level. `serve` writes the mode banner to stderr, and with `--console` the console URL
+  line stays on stdout (#28).
 - The gate completes the MCP handshake with each upstream server (#27). `initialize`
   carries `protocolVersion`, `capabilities` and `clientInfo`, and
   `notifications/initialized` follows the response. A server that answers `initialize`

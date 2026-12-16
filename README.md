@@ -360,7 +360,7 @@ bawbel-gate verify github-tools.json manifests/github-mcp.cap.yaml
 bawbel-gate verify github-tools.json manifests/github-mcp.cap.yaml --accept
 ```
 
-`--accept` stores the hash in the manifest's `tool_schema_integrity` field and rewrites the
+`--accept` stores the hash in the manifest's `subject.tool_schema_integrity` field and rewrites the
 YAML file. Comments are not preserved. In enforcement mode, a pinned server whose live
 `tools/list` hashes differently is suspended at session start: its tools are withheld and
 calls to it are denied with `drift:suspended`.
@@ -566,8 +566,10 @@ request that added this section.
   `-32601`, and the gate advertises only the `tools` capability, so resources and prompts
   are not reachable through the gate (DESIGN.md 3.3).
 - Transports other than stdio, on either side of the gate.
-- Clean stdout. The mode banner and the console URL with its token are written to stdout,
-  the JSON-RPC channel, and clients log them as parse errors ([#28](https://github.com/bawbel/gate/issues/28)).
+- Clean stdout with `--console`. The console URL with its token is written to stdout, the
+  JSON-RPC channel, and clients log it as a parse error ([#28](https://github.com/bawbel/gate/issues/28)).
+  The mode banner is written to stderr, and so is the stop message of an interrupt before the
+  message loop starts.
 - Error responses for malformed JSON-RPC from the client. A line that is not JSON is
   dropped with a stderr warning: no response, no audit record.
 - Fleet ingest from gates to bawbel-hub. Gates do not send records yet, and the hub has
@@ -584,7 +586,7 @@ Every command takes `--help`. `bawbel-gate --version` prints the installed versi
 | `learn report` | Prints tools called per server, call counts, and the type, length bucket and character class of each argument | `--obs PATH` (default `learn.observations.jsonl`) | Reads the file learning mode wrote |
 | `learn synthesize` | Writes one draft manifest per observed server | `--out DIR` (required); `--obs PATH` (default `learn.observations.jsonl`) | Overwrites `<server>.cap.yaml` in `DIR`. Output is a draft, not policy |
 | `lint MANIFEST_DIR` | Validates every `*.yaml` under `MANIFEST_DIR` against the capability manifest schema | `--forbid-effect EFFECT`; `--tools-with FLAG`; `--schema` (accepted, no effect) | `--forbid-effect` fails on any `EFFECT` grant; `--tools-with` limits that to manifests whose `trifecta.FLAG` is true. Exit 1 on any failure. Also prints a `W-UNENFORCED` warning for each `subject.binary_integrity` and each `integrity_watch` entry of kind `binary` or `remote_resource`: the schema accepts them and the gate does not enforce them (#42). A warning does not change the exit code |
-| `verify TOOLS_JSON MANIFEST` | Compares a `tools/list` result against the manifest's `tool_schema_integrity` pin | `--accept` | No pin: prints the hash, exit 0. Drift: exit 1 unless `--accept`. `--accept` rewrites the manifest without comments |
+| `verify TOOLS_JSON MANIFEST` | Compares a `tools/list` result against the manifest's `subject.tool_schema_integrity` pin | `--accept` | No pin: prints the hash, exit 0. Drift: exit 1 unless `--accept`. A top-level pin: exit 1, and `--accept` moves it under `subject`. `--accept` rewrites the manifest without comments |
 | `harden` | Merges an AVE record's `capability_mitigation` stanza into a manifest | `--ave AVE_ID` (required); `--manifest FILE`; `--write`; `--allow-unreviewed`; `--mitigations PATH` (default `mitigations/ave-mitigations.json`) | Prints the diff. Writes only with `--write`. Refuses unreviewed stanzas by default |
 | `audit verify FILE` | Replays the hash chain | none | Exit 0: `ok: N records, chain intact`. Exit 1: first broken link on stderr |
 | `audit tail FILE` | Prints the last audit records as JSONL | `-n`, `--lines N` (default 20); `-f`, `--follow` | |
