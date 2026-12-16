@@ -11,6 +11,8 @@ itemized here; this file picks up from that baseline.
 
 ## [0.2.0rc1] - 2026-12-16
 
+0.1.1 was prepared but never tagged or published; its changes first ship here.
+
 ### Changed
 
 - Learning mode keeps no argument text (#291). For each argument it records the path, the type, a
@@ -35,6 +37,9 @@ itemized here; this file picks up from that baseline.
   and each `integrity_watch` entry of kind `binary` or `remote_resource`. The schema
   accepts them and the gate does not enforce them (DESIGN.md 2.2, #42). A warning does not
   change the exit code.
+- `Changelog` project URL in package metadata.
+- `docs/ACS_CONFORMANCE.md`, `docs/ACS_GATE_MAPPING.md`, and
+  `docs/THREAT_MODEL.md` (#45).
 ### Fixed
 
 - **Behaviour change:** `approval.channel: webhook` and `slack` are refused at config load, and
@@ -69,19 +74,6 @@ itemized here; this file picks up from that baseline.
   clients. Migration: a gate that shipped a rewritten history, or a record the Hub stored
   without a `prev`, now gets an error where it used to get 200. Rows already stored are not
   changed.
-
-## [0.1.1] - 2026-10-12
-
-README and metadata fixes for the PyPI project page. No code changes.
-
-### Added
-
-- `Changelog` project URL in package metadata.
-- `docs/ACS_CONFORMANCE.md`, `docs/ACS_GATE_MAPPING.md`, and
-  `docs/THREAT_MODEL.md` (#45).
-
-### Fixed
-
 - README links, the console image, and in-page anchors were relative, so none
   of them resolved on the PyPI project page, which renders README.md. They are
   now absolute GitHub URLs, and the #27 and #28 references are links.
@@ -149,5 +141,4 @@ First release on PyPI: `pip install bawbel-gate`.
   previously either aspirational or entirely absent.
 
 [0.2.0rc1]: https://github.com/bawbel/gate/compare/v0.1.0...v0.2.0rc1
-[0.1.1]: https://github.com/bawbel/gate/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/bawbel/gate/releases/tag/v0.1.0
