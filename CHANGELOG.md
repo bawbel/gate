@@ -13,6 +13,16 @@ itemized here; this file picks up from that baseline.
 
 0.1.1 was prepared but never tagged or published; its changes first ship here.
 
+### Added
+
+- `bawbel-gate lint` prints a `W-UNENFORCED` warning for each `subject.binary_integrity`
+  and each `integrity_watch` entry of kind `binary` or `remote_resource`. The schema
+  accepts them and the gate does not enforce them (DESIGN.md 2.2, #42). A warning does not
+  change the exit code.
+- `Changelog` project URL in package metadata.
+- `docs/ACS_CONFORMANCE.md`, `docs/ACS_GATE_MAPPING.md`, and
+  `docs/THREAT_MODEL.md` (#45).
+
 ### Changed
 
 - Learning mode keeps no argument text (#291). For each argument it records the path, the type, a
@@ -31,15 +41,6 @@ itemized here; this file picks up from that baseline.
   delete or rewrite it. Run that command, and check the `pattern:` lines of drafts that `learn
   synthesize` wrote.
 
-### Added
-
-- `bawbel-gate lint` prints a `W-UNENFORCED` warning for each `subject.binary_integrity`
-  and each `integrity_watch` entry of kind `binary` or `remote_resource`. The schema
-  accepts them and the gate does not enforce them (DESIGN.md 2.2, #42). A warning does not
-  change the exit code.
-- `Changelog` project URL in package metadata.
-- `docs/ACS_CONFORMANCE.md`, `docs/ACS_GATE_MAPPING.md`, and
-  `docs/THREAT_MODEL.md` (#45).
 ### Fixed
 
 - `serve --console` and `hub serve` no longer wait for a reverse DNS lookup of the bind address
@@ -89,7 +90,7 @@ itemized here; this file picks up from that baseline.
 - README statements the code does not back (#46): CEF/syslog export, alert
   events emitted without OTel, gate-side push to the hub, Postgres, hub
   quarantine and `gate.chain.gap`, the deny reasons table, and "feature-complete"
-  and "public API is stable" in Status (now "alpha (0.1.x)").
+  and "public API is stable" in Status.
 - SECURITY.md supported-versions table. README and docs/TESTING.md no longer
   hard-code a test count.
 - Removed the `sandboxing` package keyword: the gate is not a sandbox.
@@ -101,7 +102,7 @@ First release on PyPI: `pip install bawbel-gate`.
 ### Added
 
 - MCP multiplexer request loop (`mux/proxy.py`): `bawbel-gate serve` and
-  `serve --console` previously did nothing -- the enforce/learn loop was a
+  `serve --console` previously did nothing: the enforce/learn loop was a
   stub. Now spawns upstream servers, merges/namespaces `tools/list`, routes
   every `tools/call` through the policy engine, forwards on allow/approve,
   denies without touching upstream, and writes the hash-chained audit trail.
@@ -128,7 +129,7 @@ First release on PyPI: `pip install bawbel-gate`.
   server. Responses are now matched by `id`; upstream notifications are
   dropped and server-to-client requests refused with `-32601` (#21).
 - `bawbel-hub`'s `/v1/enroll` required the admin bearer token an unenrolled
-  gate doesn't have yet -- the single-use enrollment token is itself the
+  gate doesn't have yet: the single-use enrollment token is itself the
   credential (DESIGN.md 14.3). The documented enroll flow was unreachable.
 - `ConsoleServer` used a plain `http.server.HTTPServer` (one request at a
   time), so a single open `/v1/events` SSE connection starved every other
