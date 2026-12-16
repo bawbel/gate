@@ -63,8 +63,11 @@ def serve(
 
     console_state = _start_console_server(console_addr, cfg) if console_addr is not None else None
 
+    # stdout is the JSON-RPC channel of an MCP stdio server. The banner goes to stderr.
     if learn_mode:
-        click.echo("bawbel-gate: learning mode active: enforcing NOTHING, recording everything")
+        click.echo(
+            "bawbel-gate: learning mode active: enforcing NOTHING, recording everything", err=True
+        )
         if keep_values:
             click.echo(
                 "bawbel-gate: warning: --keep-argument-values keeps the first 32 characters of "
@@ -75,7 +78,7 @@ def serve(
         _warn_if_argument_text(Path("learn.observations.jsonl"))
         _run_learn_serve(cfg, console_state, keep_values)
     else:
-        click.echo("bawbel-gate: enforcement mode active")
+        click.echo("bawbel-gate: enforcement mode active", err=True)
         _run_enforce_serve(cfg, console_state)
 
 
@@ -128,7 +131,7 @@ def _run_learn_serve(cfg, console_state, keep_values=False) -> None:  # type: ig
     try:
         run_learn(cfg, console_state=console_state, keep_argument_values=keep_values)
     except KeyboardInterrupt:
-        click.echo("bawbel-gate: stopped")
+        click.echo("bawbel-gate: stopped", err=True)
     except ManifestError as exc:
         click.echo(f"bawbel-gate: manifest error: {exc}", err=True)
         sys.exit(1)
@@ -141,7 +144,7 @@ def _run_enforce_serve(cfg, console_state) -> None:  # type: ignore[no-untyped-d
     try:
         run_enforce(cfg, console_state=console_state)
     except KeyboardInterrupt:
-        click.echo("bawbel-gate: stopped")
+        click.echo("bawbel-gate: stopped", err=True)
     except ManifestError as exc:
         click.echo(f"bawbel-gate: manifest error: {exc}", err=True)
         sys.exit(1)
@@ -327,12 +330,20 @@ def lint(
 @click.argument("tools_json", type=click.Path(exists=True, path_type=Path))
 @click.argument("manifest_file", type=click.Path(exists=True, path_type=Path))
 @click.option("--accept", is_flag=True, default=False,
-              help="Accept the current schema and update the pin in the manifest.")
+              help="Store the current hash of TOOLS_JSON in the manifest. "
+                   "Review what changed first.")
 def verify(tools_json: Path, manifest_file: Path, accept: bool) -> None:
     """Check or update the tool schema pin in a manifest. See DESIGN.md 8.1.
 
     TOOLS_JSON is a JSON file containing the tools/list response body (list of tool objects).
     MANIFEST_FILE is the capability manifest YAML to check or update.
+
+    --accept is the review step. verify prints the stored and the current hash and nothing else
+    about what changed, so compare the tool descriptions yourself before you run it. With
+    --accept it stores the current hash of TOOLS_JSON in the manifest, replacing a stored pin
+    that no longer matches, and it moves a pin found at the top level of the manifest under
+    subject. Without --accept, it compares the pin under subject, and a pin at the top level
+    exits 1.
     """
     import json as _json
     import yaml as _yaml
@@ -344,17 +355,65 @@ def verify(tools_json: Path, manifest_file: Path, accept: bool) -> None:
         sys.exit(1)
 
     manifest_raw = _yaml.safe_load(manifest_file.read_text(encoding="utf-8"))
-    stored_pin = manifest_raw.get("tool_schema_integrity")
+    subject = manifest_raw.get("subject", {})
+    if not isinstance(subject, dict):
+        click.echo(f"bawbel-gate: {manifest_file.name}: subject must be a mapping", err=True)
+        sys.exit(1)
+
+    def _save() -> None:
+        manifest_file.write_text(
+            _yaml.dump(manifest_raw, default_flow_style=False, sort_keys=False),
+            encoding="utf-8",
+        )
+
+    # The pin belongs under subject (DESIGN.md 4.1). The schema does not allow it at the top
+    # level. Without --accept, a pin found there is reported and nothing is changed; with
+    # --accept it is moved under subject. A top-level field that is null holds no pin.
+    has_top_level_field = "tool_schema_integrity" in manifest_raw
+    top_level_pin = manifest_raw.get("tool_schema_integrity")
+    if has_top_level_field and top_level_pin is not None and not accept:
+        click.echo(
+            f"bawbel-gate: {manifest_file.name}: legacy top-level pin found; "
+            "run verify --accept to move it under subject",
+            err=True,
+        )
+        sys.exit(1)
+    if accept and has_top_level_field:
+        if top_level_pin is None:
+            del manifest_raw["tool_schema_integrity"]
+            _save()
+            click.echo(
+                "bawbel-gate: removed an empty tool_schema_integrity field from the top "
+                f"level of {manifest_file.name}",
+                err=True,
+            )
+        else:
+            if subject.get("tool_schema_integrity") not in (None, top_level_pin):
+                click.echo(
+                    f"bawbel-gate: {manifest_file.name}: tool_schema_integrity is set at the "
+                    "top level and under subject with different values; nothing was changed. "
+                    "Remove one of them by hand and run verify again.",
+                    err=True,
+                )
+                sys.exit(1)
+            del manifest_raw["tool_schema_integrity"]
+            manifest_raw.setdefault("subject", {})["tool_schema_integrity"] = top_level_pin
+            _save()
+            click.echo(
+                f"bawbel-gate: moved tool_schema_integrity from the top level to subject "
+                f"in {manifest_file.name}",
+                err=True,
+            )
+        subject = manifest_raw.get("subject", {})
+
+    stored_pin = subject.get("tool_schema_integrity")
     current_pin = pin_tool_schema(tools)
 
     if stored_pin is None:
         click.echo(f"no pin stored in {manifest_file.name}")
         if accept:
-            manifest_raw["tool_schema_integrity"] = current_pin
-            manifest_file.write_text(
-                _yaml.dump(manifest_raw, default_flow_style=False, sort_keys=False),
-                encoding="utf-8",
-            )
+            manifest_raw.setdefault("subject", {})["tool_schema_integrity"] = current_pin
+            _save()
             click.echo(f"pinned: {current_pin}")
         else:
             click.echo(f"current hash: {current_pin}")
@@ -371,12 +430,14 @@ def verify(tools_json: Path, manifest_file: Path, accept: bool) -> None:
     click.echo(f"  stored:  {stored_pin}", err=True)
     click.echo(f"  current: {current_pin}", err=True)
     if accept:
-        manifest_raw["tool_schema_integrity"] = current_pin
-        manifest_file.write_text(
-            _yaml.dump(manifest_raw, default_flow_style=False, sort_keys=False),
-            encoding="utf-8",
-        )
+        manifest_raw.setdefault("subject", {})["tool_schema_integrity"] = current_pin
+        _save()
         click.echo(f"accepted: pin updated to {current_pin}")
+        click.echo(
+            f"bawbel-gate: {manifest_file.name}: accepted drift; pin changed from "
+            f"{stored_pin} to {current_pin}",
+            err=True,
+        )
     else:
         click.echo("run with --accept to update the pin after reviewing the diff", err=True)
         sys.exit(1)
