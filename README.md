@@ -361,6 +361,13 @@ YAML file. Comments are not preserved. In enforcement mode, a pinned server whos
 `tools/list` hashes differently is suspended at session start: its tools are withheld and
 calls to it are denied with `drift:suspended`.
 
+Tool schemas are hashed at review time (`bawbel-gate verify`). On each session
+start the gate re-hashes and compares. Any mutation -- a poisoned description, an
+injected tool, a rug-pull -- is detected as drift. The server is suspended and all its
+tools withheld until the operator reviews the changed tool definitions and runs
+`bawbel-gate verify --accept`, which stores the new hash. `verify` reports the stored
+and current hashes; it does not produce a diff.
+
 Merge an AVE record's mitigation stanza into a manifest:
 
 ```bash
@@ -434,6 +441,15 @@ bawbel-gate posture --audit-log /home/you/.bawbel/gate.audit.jsonl
 link on stderr. `posture` and `clear` default to `bawbel-audit.jsonl`, not to the gate's
 `audit_log`; pass `--audit-log`.
 
+Append-only JSONL. Every record carries `hash = sha256(canonical(record) || prev)`.
+The chain is verified on demand (`bawbel-gate audit verify`). In the audit log, argument payloads are hashed and not stored (`args_sha256` is the SHA-256
+of the canonical JSON of the arguments, with no salt, so a guess at the arguments can be
+confirmed by hashing it). The forensic record is local and
+tamper-evident against changes to single records. Catching removed final records or a full
+rewrite needs a head recorded elsewhere: see
+[Verifying a log you did not write](https://github.com/bawbel/gate#verifying-a-log-you-did-not-write).
+`serve` does not start the OTel exporter in this version, so it sends no span.
+
 #### Verifying a log you did not write
 
 `audit verify` needs the chain file and nothing else: no gate config, no manifests, and no
@@ -487,7 +503,27 @@ record. It does not signal a running gate. Taint lives in the gate process and e
 the session, which ends when the client disconnects.
 
 `serve --console 127.0.0.1:7317` starts the read-only console on loopback (see
-[Embedded console](https://github.com/bawbel/gate#embedded-console-m6)).
+[Embedded console](https://github.com/bawbel/gate#8-embedded-console)).
+
+### 8. Embedded console
+
+`bawbel-gate serve --console 127.0.0.1:7317` starts a loopback HTTP server. A
+random bearer token is printed once at startup. Endpoints:
+
+| Endpoint | Method | Description |
+|---|---|---|
+| `/v1/state` | GET | Full snapshot: sessions, servers, pending approvals, audit head |
+| `/v1/events` | GET | SSE stream of audit records as they are written |
+| `/v1/approvals/{id}` | POST | Console approval channel (race-safe: first writer wins). Not yet connected to the proxy; see [Approvals](https://github.com/bawbel/gate#approvals) |
+| `/` | GET | Embedded UI bundle |
+
+The console is read-only except for the approval endpoint. No endpoint can issue
+tool calls, edit manifests, or clear taint; those remain CLI-only.
+
+`/v1/state` reflects live session taint and per-server manifest state as the gate
+runs:
+
+![bawbel-gate serve --console startup and a live /v1/state snapshot showing session taint, server trifecta flags, and audit head](https://raw.githubusercontent.com/bawbel/gate/main/docs/images/console.png)
 
 ### Known limits
 
@@ -531,7 +567,8 @@ request that added this section.
 - Error responses for malformed JSON-RPC from the client. A line that is not JSON is
   dropped with a stderr warning: no response, no audit record.
 - Fleet ingest from gates to bawbel-hub. Gates do not send records yet, and the hub has
-  no per-gate identity or TLS. See [bawbel-hub (M7)](https://github.com/bawbel/gate#bawbel-hub-m7).
+  no per-gate identity or TLS. See [docs/HUB.md](https://github.com/bawbel/gate/blob/main/docs/HUB.md).
+- bawbel-hub (fleet manager) is experimental, gates do not push to it yet, and it has no per-gate identity or TLS: see [docs/HUB.md](https://github.com/bawbel/gate/blob/main/docs/HUB.md).
 
 ## Commands
 
@@ -552,107 +589,6 @@ Every command takes `--help`. `bawbel-gate --version` prints the installed versi
 | `enroll` | Redeems a single-use enrollment token at a bawbel-hub | `--hub URL` (required); `--token TOKEN` (required) | Prints the assigned `gate_id`. The gate stores nothing, and the hub does not check that id on ingest |
 | `hub serve` | Runs the bawbel-hub ingest service and fleet console | `--db PATH` (default `bawbel-hub.db`, env `BAWBEL_HUB_DB`); `--host` (default `127.0.0.1`, env `BAWBEL_HUB_HOST`); `--port` (default 8443, env `BAWBEL_HUB_PORT`) | Prints the admin token at startup |
 | `hub token new` | Mints a single-use enrollment token | `--db PATH` (default `bawbel-hub.db`, env `BAWBEL_HUB_DB`) | Pass the token to `enroll --token` |
-
-## What is built
-
-| Milestone | Component | Status |
-|---|---|---|
-| M0 | Project scaffold, schemas, migration script | done |
-| M1 | MCP multiplexer, learning mode, audit skeleton | done |
-| M2 | Policy engine, taint tracker, trifecta invariant, audit chain | done |
-| M3 | Integrity pinning, drift detection, `harden --ave` | done |
-| M4 | Approval UX budget, benign corpus, latency gates | done |
-| M5 | OTel spans, CEF/syslog export, posture report | partial: no CEF/syslog exporter |
-| M6 | Embedded console + Console API | done |
-| M7 | bawbel-hub: fleet ingest, state store, enrollment | partial: gate-side push not wired |
-
-### Policy engine (M2)
-
-Six-step decision pipeline per DESIGN.md 5.2:
-
-1. Match grant by tool name (exact then wildcard).
-2. No match -> `deny: no_grant`. Fail closed.
-3. Conditions fail -> `deny: condition_failed`. No fallthrough to next grant.
-4. Argument guards: secret scan and byte cap.
-5. Taint rules: `lattice_min` only, effects never rise.
-6. Trifecta invariant: `private_touched AND untrusted_seen AND external_comms` ->
-   at least `approve`. Cannot be disabled by any manifest field or flag.
-
-Effect lattice: `allow (2) > approve (1) > deny (0)`. Deny absorbs everything.
-
-### Trifecta invariant
-
-The rule-of-two protection against prompt injection exfiltration. When a session
-has touched private data, seen untrusted content (a tool response, a web fetch, an
-issue body), and calls a tool with external comms capability, a human must approve.
-This is not configurable. No manifest field, environment variable, or debug flag
-can bypass it.
-
-### Integrity pinning (M3)
-
-Tool schemas are hashed at review time (`bawbel-gate verify`). On each session
-start the gate re-hashes and compares. Any mutation -- a poisoned description, an
-injected tool, a rug-pull -- is detected as drift. The server is suspended and all its
-tools withheld until the operator reviews the changed tool definitions and runs
-`bawbel-gate verify --accept`, which stores the new hash. `verify` reports the stored
-and current hashes; it does not produce a diff.
-
-### Audit log (M2)
-
-Append-only JSONL. Every record carries `hash = sha256(canonical(record) || prev)`.
-The chain is verified on demand (`bawbel-gate audit verify`). In the audit log, argument payloads are hashed and not stored (`args_sha256` is the SHA-256
-of the canonical JSON of the arguments, with no salt, so a guess at the arguments can be
-confirmed by hashing it). The forensic record is local and
-tamper-evident against changes to single records. Catching removed final records or a full
-rewrite needs a head recorded elsewhere: see
-[Verifying a log you did not write](https://github.com/bawbel/gate#verifying-a-log-you-did-not-write).
-`serve` does not start the OTel exporter in this version, so it sends no span.
-
-### Embedded console (M6)
-
-`bawbel-gate serve --console 127.0.0.1:7317` starts a loopback HTTP server. A
-random bearer token is printed once at startup. Endpoints:
-
-| Endpoint | Method | Description |
-|---|---|---|
-| `/v1/state` | GET | Full snapshot: sessions, servers, pending approvals, audit head |
-| `/v1/events` | GET | SSE stream of audit records as they are written |
-| `/v1/approvals/{id}` | POST | Console approval channel (race-safe: first writer wins). Not yet connected to the proxy; see [Approvals](https://github.com/bawbel/gate#approvals) |
-| `/` | GET | Embedded UI bundle |
-
-The console is read-only except for the approval endpoint. No endpoint can issue
-tool calls, edit manifests, or clear taint; those remain CLI-only.
-
-`/v1/state` reflects live session taint and per-server manifest state as the gate
-runs:
-
-![bawbel-gate serve --console startup and a live /v1/state snapshot showing session taint, server trifecta flags, and audit head](https://raw.githubusercontent.com/bawbel/gate/main/docs/images/console.png)
-
-### bawbel-hub (M7)
-
-Self-hosted fleet manager for teams running more than one gate. Push-only by design:
-the hub never connects to a gate. The hub side below is implemented. The gate-side push
-client (`ingest/client.py`) is not wired into `serve`, so gates do not send records yet.
-
-Also not implemented: per-gate identity and TLS. Ingest authenticates with the hub's
-shared admin token (the one `hub serve` prints at startup), `gate_id` is taken from the
-request path, and `hub serve` listens on plain HTTP. DESIGN.md 14.3 specifies a per-gate
-mTLS client certificate. Enrollment tokens are single-use but do not expire. `enroll`
-returns a `gate_id` and the gate keeps nothing from it, so ingest accepts a `gate_id` that
-enrollment never issued.
-
-- Ingest service (`POST /v1/gates/{gate_id}/records`): verifies the hash chain per
-  session and stores records idempotently by `(gate_id, session_id, seq)`. A batch
-  with a broken chain is rejected with HTTP 409 `chain_mismatch`; nothing from it is
-  stored. A gate's own audit file is rejected once it holds a second session: the gate's
-  writer chains records across sessions, and the hub verifies each session from the
-  genesis value, so the first record of the second session gets that 409
-  ([#159](https://github.com/bawbel/gate/issues/159)). A file with one session is accepted.
-- Fleet state store: SQLite, fully rebuildable from raw records.
-- Single-use enrollment tokens: `bawbel-gate hub token new`, then
-  `bawbel-gate enroll --hub URL --token TOKEN`.
-- Fleet posture API: `GET /v1/fleet/state` returns per-gate allow/approve/deny
-  counts, trifecta trips, and drift events.
 
 ## Deny reasons
 

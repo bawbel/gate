@@ -89,6 +89,7 @@ body:
         - 5. Lint, pin, and harden
         - 6. Enforce
         - 7. Audit and operate
+        - 8. Embedded console
         - I got through all of them
     validations:
       required: true
