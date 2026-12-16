@@ -28,7 +28,7 @@ tool_names = st.text(min_size=1, max_size=32, alphabet=st.characters(
 # I5 - lattice_min algebraic laws (before engine exists)
 # ---------------------------------------------------------------------------
 
-class TestLatticeMin:
+class TestLatticeMinProperties:
     """I5: lattice_min is associative, commutative, idempotent; deny absorbs."""
 
     def test_deny_absorbs_allow(self):
@@ -182,7 +182,7 @@ class TestMonotonicity:
 # I4 - Trifecta invariant is unconditional
 # ---------------------------------------------------------------------------
 
-class TestTrifectaInvariant:
+class TestTrifectaInvariantProperties:
     def test_trifecta_third_leg_forces_approve_minimum(self):
         """I4: private+untrusted+external_comms -> effect >= approve, regardless of grants."""
         from bawbel_gate.policy.engine import resolve

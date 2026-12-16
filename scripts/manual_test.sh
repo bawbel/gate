@@ -874,10 +874,10 @@ NEXP_END
 
 # ----- S: stdout -------------------------------------------------------------------------
 
-step S-01 "stdout carries JSON-RPC only while serve runs, text goes to stderr"
+step S-01 "the mode banner goes to stderr and stdout carries JSON-RPC, without --console"
 proves "an MCP client reads the gate's stdout as a JSON-RPC stream, so any other line there breaks the client"
 passif "0 lines on stdout that are not JSON"
-negpass "stderr has non-JSON lines (the session-end line), so the same count on stderr is not 0"
+negpass "stderr has non-JSON lines (the banner and the session-end line), so the same count on stderr is not 0"
 showpos 'non-JSON|^    '
 showneg 'non-JSON|^    '
 run <<'RUN_END'

@@ -32,6 +32,7 @@ from bawbel_gate._const import (
     HTTP_SERVER_POLL_S,
     HTTP_SHUTDOWN_TIMEOUT_S,
 )
+from bawbel_gate._http import BoundHTTPServer
 from bawbel_gate.hub.enroll import EnrollmentRegistry, EnrollmentError
 from bawbel_gate.hub.fleet import compute_fleet_posture
 from bawbel_gate.hub.ingest import process_batch, ChainMismatch, IngestSchemaError
@@ -304,7 +305,7 @@ class HubServer:
             "max_body_bytes": max_body_bytes,
             "timeout": float(request_timeout_s),
         })
-        self._httpd = http.server.ThreadingHTTPServer((host, port), handler_cls)
+        self._httpd = BoundHTTPServer((host, port), handler_cls)
         self._httpd.daemon_threads = True
         self._httpd.timeout = HTTP_SERVER_POLL_S
 

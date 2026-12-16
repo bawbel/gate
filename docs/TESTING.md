@@ -320,7 +320,7 @@ Expected:
 pinned: sha256:<hash>
 ```
 
-(written to the manifest's `tool_schema_integrity` field)
+(written to the manifest's `subject.tool_schema_integrity` field)
 
 ### 6e. Start in learning mode
 
@@ -341,11 +341,11 @@ bawbel-gate learn synthesize --out manifests/
 bawbel-gate serve --config gate.yaml --console 127.0.0.1:7317
 ```
 
-Expected output:
+Expected output (the banner is on stderr, the console URL on stdout):
 
 ```
-bawbel-gate: enforcement mode active
 console: http://127.0.0.1:7317/?t=<token>
+bawbel-gate: enforcement mode active
 ```
 
 Open the URL in a browser (or `curl -H "Authorization: Bearer <token>" .../v1/state`).

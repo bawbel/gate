@@ -14,21 +14,16 @@ configuration.
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/bawbel/gate/blob/main/LICENSE)
 [![PyPI](https://img.shields.io/pypi/v/bawbel-gate)](https://pypi.org/project/bawbel-gate/)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://github.com/bawbel/gate/blob/main/pyproject.toml)
-[![Status](https://img.shields.io/badge/status-alpha%20(0.1.x)-orange)](https://github.com/bawbel/gate#status-v010-feature-complete-pre-release)
-[![Tests](https://img.shields.io/badge/tests-passing-brightgreen)](https://github.com/bawbel/gate#install-development)
-[![Fail-closed](https://img.shields.io/badge/fail--closed-enforced-critical)](https://github.com/bawbel/gate/blob/main/DESIGN.md)
+[![Status](https://img.shields.io/badge/status-pre--release%20(0.2.0rc1)-orange)](https://github.com/bawbel/gate#status-020rc1-pre-release)
+[![CI](https://github.com/bawbel/gate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/bawbel/gate/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/bawbel/gate/badge)](https://scorecard.dev/viewer/?uri=github.com/bawbel/gate)
-[![Code Scan](https://github.com/bawbel/gate/actions/workflows/code-scan.yml/badge.svg?branch=develop)](https://github.com/bawbel/gate/actions/workflows/code-scan.yml)
-[![Dependency Scan](https://github.com/bawbel/gate/actions/workflows/dependency-scan.yml/badge.svg?branch=develop)](https://github.com/bawbel/gate/actions/workflows/dependency-scan.yml)
-[![Secret Scan](https://github.com/bawbel/gate/actions/workflows/secret-scan.yml/badge.svg?branch=develop)](https://github.com/bawbel/gate/actions/workflows/secret-scan.yml)
 [![Security Policy](https://img.shields.io/badge/security-policy-blue)](https://github.com/bawbel/gate/blob/main/SECURITY.md)
-[![Contributor Covenant](https://img.shields.io/badge/code_of_conduct-2.1-blueviolet)](https://github.com/bawbel/gate/blob/main/CODE_OF_CONDUCT.md)
-[![DCO](https://img.shields.io/badge/DCO-required-lightgrey)](https://github.com/bawbel/gate/blob/main/CONTRIBUTING.md#pull-requests)
 
 [Design](https://github.com/bawbel/gate/blob/main/DESIGN.md) · [Architecture](https://github.com/bawbel/gate/blob/main/ARCHITECTURE.md) · [Security](https://github.com/bawbel/gate/blob/main/SECURITY.md) · [Contributing](https://github.com/bawbel/gate/blob/main/CONTRIBUTING.md)
 
 ```bash
 pip install bawbel-gate
+pip install --pre bawbel-gate   # the 0.2.0rc1 release candidate
 
 bawbel-gate serve --config gate.yaml --learn         # observe, enforce nothing
 bawbel-gate learn synthesize --out manifests/draft/  # draft manifests
@@ -42,49 +37,53 @@ what is not supported yet; [Commands](https://github.com/bawbel/gate#commands) l
 If you try it on your own setup, the [first-run report](https://github.com/bawbel/gate/issues/new?template=first-run-report.yml)
 form asks which step you reached and how long it took. Nothing is collected beyond what you type into it.
 
-## Status: v0.1.0 feature-complete (pre-release)
+## Status: 0.2.0rc1 (pre-release)
 
 The enforcement core (policy engine, taint tracking, trifecta invariant, audit chain),
-integrity pinning, learning mode, the embedded console, and the bawbel-hub server are
-implemented. Gaps are listed under
-[Not yet supported](https://github.com/bawbel/gate#not-yet-supported). The test suite
-passes, including property, replay, and corpus tests. Releases are published to PyPI as
-`bawbel-gate`. Pre-1.0: interfaces may change between minor versions.
+integrity pinning, learning mode, and the embedded console are implemented. The bawbel-hub
+server is experimental ([docs/HUB.md](https://github.com/bawbel/gate/blob/main/docs/HUB.md)).
+Gaps are listed under
+[Not yet supported](https://github.com/bawbel/gate#not-yet-supported). Releases are
+published to PyPI as `bawbel-gate`. Pre-1.0: interfaces may change between minor versions.
 
 ## How it works
 
-```mermaid
-flowchart TD
-    HOST["Agent host<br/>JSON-RPC tools/call"]
-    M["Capability manifest<br/>DESIGN.md 5.2 steps 1-4:<br/>grant match, conditions,<br/>argument guards"]
-    T["Session taint<br/>5.2 step 5: taint rules,<br/>lattice_min"]
-    TRI["Trifecta invariant<br/>5.2 step 6: third leg<br/>forces at least approve.<br/>Not configurable"]
-    A["Allow<br/>call reaches the server"]
-    AP["Approve<br/>human approval,<br/>timeout denies"]
-    D["Deny<br/>JSON-RPC error -32031<br/>with the deny reason"]
-    AUD[("Hash-chained audit log<br/>every decision,<br/>append only")]
-    SRV[("MCP servers")]
+```text
+                   Agent host: JSON-RPC tools/call
+                                 |
+                                 v
+              +--------------------------------------+
+              | Capability manifest                  |  no grant, failed condition
+              | DESIGN.md 5.2 steps 1-4: grant       |------ or guard hit ------+
+              | match, conditions, argument guards   |                          |
+              +--------------------------------------+                          |
+                                 |                                              |
+                                 v                                              |
+              +--------------------------------------+                          |
+              | Session taint                        |                          |
+              | 5.2 step 5: taint rules, lattice_min |                          |
+              +--------------------------------------+                          |
+                                 |                                              |
+                                 v                                              |
+              +--------------------------------------+                          |
+              | Trifecta invariant                   |                          |
+              | 5.2 step 6: the third leg forces at  |                          |
+              | least approve. Not configurable.     |                          |
+              +--------------------------------------+                          |
+                    |            |             |                                |
+                    v            v             v                                v
+         +--------------+  +-----------+  +--------------------------------------------+
+         | Allow        | y| Approve   |n | Deny                                       |
+         | the call     |<-| a person  |->| JSON-RPC error -32031 with the deny reason |
+         | reaches the  |  | answers   |  +--------------------------------------------+
+         | MCP server   |  +-----------+
+         +--------------+
+                |
+                v
+           MCP servers
 
-    HOST --> M --> T --> TRI
-    M -->|"no grant, failed condition, guard hit"| D
-    TRI --> A
-    TRI --> AP
-    TRI --> D
-    AP -->|granted| A
-    AP -->|"denied or timeout"| D
-    A --> SRV
-    A --> AUD
-    AP --> AUD
-    D --> AUD
-
-    classDef check fill:#EEEDFE,stroke:#534AB7,color:#26215C
-    classDef ok fill:#E1F5EE,stroke:#0F6E56,color:#04342C
-    classDef warn fill:#FAEEDA,stroke:#854F0B,color:#412402
-    classDef bad fill:#FCEBEB,stroke:#A32D2D,color:#501313
-    class M,T,TRI check
-    class A ok
-    class AP warn
-    class D bad
+   Approve: "yes" (y) goes to Allow; "no" or no answer before the timeout (n) goes to Deny.
+   Every decision (allow, approve, deny) is appended to the hash-chained audit log.
 ```
 
 Every `tools/call` passes three checks, in order. The capability manifest check covers
@@ -119,6 +118,8 @@ From [PyPI](https://pypi.org/project/bawbel-gate/) (Python 3.10 or later):
 pip install bawbel-gate
 bawbel-gate --version
 ```
+
+For the 0.2.0rc1 release candidate: `pip install --pre bawbel-gate`
 
 To check where a release came from before you rely on it, see
 [docs/VERIFYING-RELEASES.md](https://github.com/bawbel/gate/blob/main/docs/VERIFYING-RELEASES.md).
@@ -356,10 +357,17 @@ bawbel-gate verify github-tools.json manifests/github-mcp.cap.yaml
 bawbel-gate verify github-tools.json manifests/github-mcp.cap.yaml --accept
 ```
 
-`--accept` stores the hash in the manifest's `tool_schema_integrity` field and rewrites the
+`--accept` stores the hash in the manifest's `subject.tool_schema_integrity` field and rewrites the
 YAML file. Comments are not preserved. In enforcement mode, a pinned server whose live
 `tools/list` hashes differently is suspended at session start: its tools are withheld and
 calls to it are denied with `drift:suspended`.
+
+Tool schemas are hashed at review time (`bawbel-gate verify`). On each session
+start the gate re-hashes and compares. Any mutation (a poisoned description, an
+injected tool, a rug-pull) is detected as drift. The server is suspended and all its
+tools withheld until the operator reviews the changed tool definitions and runs
+`bawbel-gate verify --accept`, which stores the new hash. `verify` reports the stored
+and current hashes; it does not produce a diff.
 
 Merge an AVE record's mitigation stanza into a manifest:
 
@@ -414,7 +422,7 @@ flags is shown as `<redacted:secret>`. Every other value is shown in full: a sho
 a hexadecimal token, numbers and dictionary keys (the secret scan does not look at numbers
 or keys). When an MCP client
 launches the gate, stdin is the client's JSON-RPC stream, so the client's next message is
-read as the answer. The call is denied and audited as `approval_denied`, and the consumed
+read as the answer. The call is denied and recorded in the audit log as `approval_denied`, and the consumed
 client message gets no response. In a client-launched deployment, plan for every `approve`
 effect to resolve to `deny`. `serve` refuses the `webhook` and `slack` channels when it loads `gate.yaml`: it writes
 `bawbel-gate: config error: approval.channel 'slack' is not implemented; 'terminal' is the
@@ -433,6 +441,15 @@ bawbel-gate posture --audit-log /home/you/.bawbel/gate.audit.jsonl
 `audit verify` exits 0 with `ok: N records, chain intact`, or exits 1 with the first broken
 link on stderr. `posture` and `clear` default to `bawbel-audit.jsonl`, not to the gate's
 `audit_log`; pass `--audit-log`.
+
+Append-only JSONL. Every record carries `hash = sha256(canonical(record) || prev)`.
+The chain is verified on demand (`bawbel-gate audit verify`). In the audit log, argument payloads are hashed and not stored (`args_sha256` is the SHA-256
+of the canonical JSON of the arguments, with no salt, so a guess at the arguments can be
+confirmed by hashing it). The forensic record is local and
+tamper-evident against changes to single records. Catching removed final records or a full
+rewrite needs a head recorded elsewhere: see
+[Verifying a log you did not write](https://github.com/bawbel/gate#verifying-a-log-you-did-not-write).
+`serve` does not start the OTel exporter in this version, so it sends no span.
 
 #### Verifying a log you did not write
 
@@ -487,7 +504,27 @@ record. It does not signal a running gate. Taint lives in the gate process and e
 the session, which ends when the client disconnects.
 
 `serve --console 127.0.0.1:7317` starts the read-only console on loopback (see
-[Embedded console](https://github.com/bawbel/gate#embedded-console-m6)).
+[Embedded console](https://github.com/bawbel/gate#8-embedded-console)).
+
+### 8. Embedded console
+
+`bawbel-gate serve --console 127.0.0.1:7317` starts a loopback HTTP server. A
+random bearer token is printed once at startup. Endpoints:
+
+| Endpoint | Method | Description |
+|---|---|---|
+| `/v1/state` | GET | Full snapshot: sessions, servers, pending approvals, audit head |
+| `/v1/events` | GET | SSE stream of audit records as they are written |
+| `/v1/approvals/{id}` | POST | Console approval channel (the first answer to arrive wins). Not yet connected to the proxy; see [Approvals](https://github.com/bawbel/gate#approvals) |
+| `/` | GET | Embedded UI bundle |
+
+The console is read-only except for the approval endpoint. No endpoint can issue
+tool calls, edit manifests, or clear taint; those remain CLI-only.
+
+`/v1/state` reflects live session taint and per-server manifest state as the gate
+runs:
+
+![bawbel-gate serve --console startup and a live /v1/state snapshot showing session taint, server trifecta flags, and audit head](https://raw.githubusercontent.com/bawbel/gate/main/docs/images/console.png)
 
 ### Known limits
 
@@ -526,12 +563,15 @@ request that added this section.
   `-32601`, and the gate advertises only the `tools` capability, so resources and prompts
   are not reachable through the gate (DESIGN.md 3.3).
 - Transports other than stdio, on either side of the gate.
-- Clean stdout. The mode banner and the console URL with its token are written to stdout,
-  the JSON-RPC channel, and clients log them as parse errors ([#28](https://github.com/bawbel/gate/issues/28)).
+- Clean stdout with `--console`. The console URL with its token is written to stdout, the
+  JSON-RPC channel, and clients log it as a parse error ([#28](https://github.com/bawbel/gate/issues/28)).
+  The mode banner is written to stderr, and so is the stop message of an interrupt before the
+  message loop starts.
 - Error responses for malformed JSON-RPC from the client. A line that is not JSON is
   dropped with a stderr warning: no response, no audit record.
 - Fleet ingest from gates to bawbel-hub. Gates do not send records yet, and the hub has
-  no per-gate identity or TLS. See [bawbel-hub (M7)](https://github.com/bawbel/gate#bawbel-hub-m7).
+  no per-gate identity or TLS. See [docs/HUB.md](https://github.com/bawbel/gate/blob/main/docs/HUB.md).
+- bawbel-hub (fleet manager) is experimental, gates do not push to it yet, and it has no per-gate identity or TLS: see [docs/HUB.md](https://github.com/bawbel/gate/blob/main/docs/HUB.md).
 
 ## Commands
 
@@ -543,7 +583,7 @@ Every command takes `--help`. `bawbel-gate --version` prints the installed versi
 | `learn report` | Prints tools called per server, call counts, and the type, length bucket and character class of each argument | `--obs PATH` (default `learn.observations.jsonl`) | Reads the file learning mode wrote |
 | `learn synthesize` | Writes one draft manifest per observed server | `--out DIR` (required); `--obs PATH` (default `learn.observations.jsonl`) | Overwrites `<server>.cap.yaml` in `DIR`. Output is a draft, not policy |
 | `lint MANIFEST_DIR` | Validates every `*.yaml` under `MANIFEST_DIR` against the capability manifest schema | `--forbid-effect EFFECT`; `--tools-with FLAG`; `--schema` (accepted, no effect) | `--forbid-effect` fails on any `EFFECT` grant; `--tools-with` limits that to manifests whose `trifecta.FLAG` is true. Exit 1 on any failure. Also prints a `W-UNENFORCED` warning for each `subject.binary_integrity` and each `integrity_watch` entry of kind `binary` or `remote_resource`: the schema accepts them and the gate does not enforce them (#42). A warning does not change the exit code |
-| `verify TOOLS_JSON MANIFEST` | Compares a `tools/list` result against the manifest's `tool_schema_integrity` pin | `--accept` | No pin: prints the hash, exit 0. Drift: exit 1 unless `--accept`. `--accept` rewrites the manifest without comments |
+| `verify TOOLS_JSON MANIFEST` | Compares a `tools/list` result against the manifest's `subject.tool_schema_integrity` pin | `--accept` | No pin: prints the hash, exit 0. Drift: exit 1 unless `--accept`. A top-level pin: exit 1, and `--accept` moves it under `subject`. `--accept` rewrites the manifest without comments |
 | `harden` | Merges an AVE record's `capability_mitigation` stanza into a manifest | `--ave AVE_ID` (required); `--manifest FILE`; `--write`; `--allow-unreviewed`; `--mitigations PATH` (default `mitigations/ave-mitigations.json`) | Prints the diff. Writes only with `--write`. Refuses unreviewed stanzas by default |
 | `audit verify FILE` | Replays the hash chain | none | Exit 0: `ok: N records, chain intact`. Exit 1: first broken link on stderr |
 | `audit tail FILE` | Prints the last audit records as JSONL | `-n`, `--lines N` (default 20); `-f`, `--follow` | |
@@ -552,107 +592,6 @@ Every command takes `--help`. `bawbel-gate --version` prints the installed versi
 | `enroll` | Redeems a single-use enrollment token at a bawbel-hub | `--hub URL` (required); `--token TOKEN` (required) | Prints the assigned `gate_id`. The gate stores nothing, and the hub does not check that id on ingest |
 | `hub serve` | Runs the bawbel-hub ingest service and fleet console | `--db PATH` (default `bawbel-hub.db`, env `BAWBEL_HUB_DB`); `--host` (default `127.0.0.1`, env `BAWBEL_HUB_HOST`); `--port` (default 8443, env `BAWBEL_HUB_PORT`) | Prints the admin token at startup |
 | `hub token new` | Mints a single-use enrollment token | `--db PATH` (default `bawbel-hub.db`, env `BAWBEL_HUB_DB`) | Pass the token to `enroll --token` |
-
-## What is built
-
-| Milestone | Component | Status |
-|---|---|---|
-| M0 | Project scaffold, schemas, migration script | done |
-| M1 | MCP multiplexer, learning mode, audit skeleton | done |
-| M2 | Policy engine, taint tracker, trifecta invariant, audit chain | done |
-| M3 | Integrity pinning, drift detection, `harden --ave` | done |
-| M4 | Approval UX budget, benign corpus, latency gates | done |
-| M5 | OTel spans, CEF/syslog export, posture report | partial: no CEF/syslog exporter |
-| M6 | Embedded console + Console API | done |
-| M7 | bawbel-hub: fleet ingest, state store, enrollment | partial: gate-side push not wired |
-
-### Policy engine (M2)
-
-Six-step decision pipeline per DESIGN.md 5.2:
-
-1. Match grant by tool name (exact then wildcard).
-2. No match -> `deny: no_grant`. Fail closed.
-3. Conditions fail -> `deny: condition_failed`. No fallthrough to next grant.
-4. Argument guards: secret scan and byte cap.
-5. Taint rules: `lattice_min` only, effects never rise.
-6. Trifecta invariant: `private_touched AND untrusted_seen AND external_comms` ->
-   at least `approve`. Cannot be disabled by any manifest field or flag.
-
-Effect lattice: `allow (2) > approve (1) > deny (0)`. Deny absorbs everything.
-
-### Trifecta invariant
-
-The rule-of-two protection against prompt injection exfiltration. When a session
-has touched private data, seen untrusted content (a tool response, a web fetch, an
-issue body), and calls a tool with external comms capability, a human must approve.
-This is not configurable. No manifest field, environment variable, or debug flag
-can bypass it.
-
-### Integrity pinning (M3)
-
-Tool schemas are hashed at review time (`bawbel-gate verify`). On each session
-start the gate re-hashes and compares. Any mutation -- a poisoned description, an
-injected tool, a rug-pull -- is detected as drift. The server is suspended and all its
-tools withheld until the operator reviews the changed tool definitions and runs
-`bawbel-gate verify --accept`, which stores the new hash. `verify` reports the stored
-and current hashes; it does not produce a diff.
-
-### Audit log (M2)
-
-Append-only JSONL. Every record carries `hash = sha256(canonical(record) || prev)`.
-The chain is verified on demand (`bawbel-gate audit verify`). In the audit log, argument payloads are hashed and not stored (`args_sha256` is the SHA-256
-of the canonical JSON of the arguments, with no salt, so a guess at the arguments can be
-confirmed by hashing it). The forensic record is local and
-tamper-evident against changes to single records. Catching removed final records or a full
-rewrite needs a head recorded elsewhere: see
-[Verifying a log you did not write](https://github.com/bawbel/gate#verifying-a-log-you-did-not-write).
-`serve` does not start the OTel exporter in this version, so it sends no span.
-
-### Embedded console (M6)
-
-`bawbel-gate serve --console 127.0.0.1:7317` starts a loopback HTTP server. A
-random bearer token is printed once at startup. Endpoints:
-
-| Endpoint | Method | Description |
-|---|---|---|
-| `/v1/state` | GET | Full snapshot: sessions, servers, pending approvals, audit head |
-| `/v1/events` | GET | SSE stream of audit records as they are written |
-| `/v1/approvals/{id}` | POST | Console approval channel (race-safe: first writer wins). Not yet connected to the proxy; see [Approvals](https://github.com/bawbel/gate#approvals) |
-| `/` | GET | Embedded UI bundle |
-
-The console is read-only except for the approval endpoint. No endpoint can issue
-tool calls, edit manifests, or clear taint; those remain CLI-only.
-
-`/v1/state` reflects live session taint and per-server manifest state as the gate
-runs:
-
-![bawbel-gate serve --console startup and a live /v1/state snapshot showing session taint, server trifecta flags, and audit head](https://raw.githubusercontent.com/bawbel/gate/main/docs/images/console.png)
-
-### bawbel-hub (M7)
-
-Self-hosted fleet manager for teams running more than one gate. Push-only by design:
-the hub never connects to a gate. The hub side below is implemented. The gate-side push
-client (`ingest/client.py`) is not wired into `serve`, so gates do not send records yet.
-
-Also not implemented: per-gate identity and TLS. Ingest authenticates with the hub's
-shared admin token (the one `hub serve` prints at startup), `gate_id` is taken from the
-request path, and `hub serve` listens on plain HTTP. DESIGN.md 14.3 specifies a per-gate
-mTLS client certificate. Enrollment tokens are single-use but do not expire. `enroll`
-returns a `gate_id` and the gate keeps nothing from it, so ingest accepts a `gate_id` that
-enrollment never issued.
-
-- Ingest service (`POST /v1/gates/{gate_id}/records`): verifies the hash chain per
-  session and stores records idempotently by `(gate_id, session_id, seq)`. A batch
-  with a broken chain is rejected with HTTP 409 `chain_mismatch`; nothing from it is
-  stored. A gate's own audit file is rejected once it holds a second session: the gate's
-  writer chains records across sessions, and the hub verifies each session from the
-  genesis value, so the first record of the second session gets that 409
-  ([#159](https://github.com/bawbel/gate/issues/159)). A file with one session is accepted.
-- Fleet state store: SQLite, fully rebuildable from raw records.
-- Single-use enrollment tokens: `bawbel-gate hub token new`, then
-  `bawbel-gate enroll --hub URL --token TOKEN`.
-- Fleet posture API: `GET /v1/fleet/state` returns per-gate allow/approve/deny
-  counts, trifecta trips, and drift events.
 
 ## Deny reasons
 
@@ -740,7 +679,7 @@ the model's prompts or replies.
 - [DESIGN.md](https://github.com/bawbel/gate/blob/main/DESIGN.md) - normative specification.
 - [ARCHITECTURE.md](https://github.com/bawbel/gate/blob/main/ARCHITECTURE.md) - ecosystem map.
 - [docs/LANGUAGE.md](https://github.com/bawbel/gate/blob/main/docs/LANGUAGE.md) - canonical terminology.
-- [CHANGELOG.md](https://github.com/bawbel/gate/blob/main/CHANGELOG.md) - notable changes since the M0-M7 baseline.
+- [CHANGELOG.md](https://github.com/bawbel/gate/blob/main/CHANGELOG.md) - notable changes in each release.
 
 ## Related projects
 

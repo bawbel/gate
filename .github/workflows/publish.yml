@@ -36,6 +36,27 @@ jobs:
         run: python -m pip install --upgrade build
       - name: Build sdist and wheel
         run: python -m build
+      - name: Fail unless the release tag is the built version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          python - <<'PY'
+          import glob
+          import os
+          import re
+          import zipfile
+
+          tag = os.environ["RELEASE_TAG"]
+          wheels = glob.glob("dist/*.whl")
+          if len(wheels) != 1:
+              raise SystemExit(f"expected one wheel in dist/, found {wheels}")
+          with zipfile.ZipFile(wheels[0]) as wheel:
+              name = next(n for n in wheel.namelist() if n.endswith(".dist-info/METADATA"))
+              built = re.search(r"^Version: (.+)$", wheel.read(name).decode(), re.M).group(1)
+          if tag.removeprefix("v") != built:
+              raise SystemExit(f"release tag {tag!r} is not the built version {built!r}")
+          print(f"release tag {tag} is the built version {built}")
+          PY
       - name: Verify the wheel installs and loads its bundled schemas
         run: |
           python -m venv /tmp/verify-venv
