@@ -14,21 +14,16 @@ configuration.
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/bawbel/gate/blob/main/LICENSE)
 [![PyPI](https://img.shields.io/pypi/v/bawbel-gate)](https://pypi.org/project/bawbel-gate/)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://github.com/bawbel/gate/blob/main/pyproject.toml)
-[![Status](https://img.shields.io/badge/status-alpha%20(0.1.x)-orange)](https://github.com/bawbel/gate#status-v010-feature-complete-pre-release)
-[![Tests](https://img.shields.io/badge/tests-passing-brightgreen)](https://github.com/bawbel/gate#install-development)
-[![Fail-closed](https://img.shields.io/badge/fail--closed-enforced-critical)](https://github.com/bawbel/gate/blob/main/DESIGN.md)
+[![Status](https://img.shields.io/badge/status-pre--release%20(0.2.0rc1)-orange)](https://github.com/bawbel/gate#status-020rc1-pre-release)
+[![CI](https://github.com/bawbel/gate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/bawbel/gate/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/bawbel/gate/badge)](https://scorecard.dev/viewer/?uri=github.com/bawbel/gate)
-[![Code Scan](https://github.com/bawbel/gate/actions/workflows/code-scan.yml/badge.svg?branch=develop)](https://github.com/bawbel/gate/actions/workflows/code-scan.yml)
-[![Dependency Scan](https://github.com/bawbel/gate/actions/workflows/dependency-scan.yml/badge.svg?branch=develop)](https://github.com/bawbel/gate/actions/workflows/dependency-scan.yml)
-[![Secret Scan](https://github.com/bawbel/gate/actions/workflows/secret-scan.yml/badge.svg?branch=develop)](https://github.com/bawbel/gate/actions/workflows/secret-scan.yml)
 [![Security Policy](https://img.shields.io/badge/security-policy-blue)](https://github.com/bawbel/gate/blob/main/SECURITY.md)
-[![Contributor Covenant](https://img.shields.io/badge/code_of_conduct-2.1-blueviolet)](https://github.com/bawbel/gate/blob/main/CODE_OF_CONDUCT.md)
-[![DCO](https://img.shields.io/badge/DCO-required-lightgrey)](https://github.com/bawbel/gate/blob/main/CONTRIBUTING.md#pull-requests)
 
 [Design](https://github.com/bawbel/gate/blob/main/DESIGN.md) · [Architecture](https://github.com/bawbel/gate/blob/main/ARCHITECTURE.md) · [Security](https://github.com/bawbel/gate/blob/main/SECURITY.md) · [Contributing](https://github.com/bawbel/gate/blob/main/CONTRIBUTING.md)
 
 ```bash
 pip install bawbel-gate
+pip install --pre bawbel-gate   # the 0.2.0rc1 release candidate
 
 bawbel-gate serve --config gate.yaml --learn         # observe, enforce nothing
 bawbel-gate learn synthesize --out manifests/draft/  # draft manifests
@@ -42,14 +37,14 @@ what is not supported yet; [Commands](https://github.com/bawbel/gate#commands) l
 If you try it on your own setup, the [first-run report](https://github.com/bawbel/gate/issues/new?template=first-run-report.yml)
 form asks which step you reached and how long it took. Nothing is collected beyond what you type into it.
 
-## Status: v0.1.0 feature-complete (pre-release)
+## Status: 0.2.0rc1 (pre-release)
 
 The enforcement core (policy engine, taint tracking, trifecta invariant, audit chain),
-integrity pinning, learning mode, the embedded console, and the bawbel-hub server are
-implemented. Gaps are listed under
-[Not yet supported](https://github.com/bawbel/gate#not-yet-supported). The test suite
-passes, including property, replay, and corpus tests. Releases are published to PyPI as
-`bawbel-gate`. Pre-1.0: interfaces may change between minor versions.
+integrity pinning, learning mode, and the embedded console are implemented. The bawbel-hub
+server is experimental ([docs/HUB.md](https://github.com/bawbel/gate/blob/main/docs/HUB.md)).
+Gaps are listed under
+[Not yet supported](https://github.com/bawbel/gate#not-yet-supported). Releases are
+published to PyPI as `bawbel-gate`. Pre-1.0: interfaces may change between minor versions.
 
 ## How it works
 
@@ -123,6 +118,8 @@ From [PyPI](https://pypi.org/project/bawbel-gate/) (Python 3.10 or later):
 pip install bawbel-gate
 bawbel-gate --version
 ```
+
+For the 0.2.0rc1 release candidate: `pip install --pre bawbel-gate`
 
 To check where a release came from before you rely on it, see
 [docs/VERIFYING-RELEASES.md](https://github.com/bawbel/gate/blob/main/docs/VERIFYING-RELEASES.md).
@@ -366,8 +363,8 @@ YAML file. Comments are not preserved. In enforcement mode, a pinned server whos
 calls to it are denied with `drift:suspended`.
 
 Tool schemas are hashed at review time (`bawbel-gate verify`). On each session
-start the gate re-hashes and compares. Any mutation -- a poisoned description, an
-injected tool, a rug-pull -- is detected as drift. The server is suspended and all its
+start the gate re-hashes and compares. Any mutation (a poisoned description, an
+injected tool, a rug-pull) is detected as drift. The server is suspended and all its
 tools withheld until the operator reviews the changed tool definitions and runs
 `bawbel-gate verify --accept`, which stores the new hash. `verify` reports the stored
 and current hashes; it does not produce a diff.
@@ -425,7 +422,7 @@ flags is shown as `<redacted:secret>`. Every other value is shown in full: a sho
 a hexadecimal token, numbers and dictionary keys (the secret scan does not look at numbers
 or keys). When an MCP client
 launches the gate, stdin is the client's JSON-RPC stream, so the client's next message is
-read as the answer. The call is denied and audited as `approval_denied`, and the consumed
+read as the answer. The call is denied and recorded in the audit log as `approval_denied`, and the consumed
 client message gets no response. In a client-launched deployment, plan for every `approve`
 effect to resolve to `deny`. `serve` refuses the `webhook` and `slack` channels when it loads `gate.yaml`: it writes
 `bawbel-gate: config error: approval.channel 'slack' is not implemented; 'terminal' is the
@@ -518,7 +515,7 @@ random bearer token is printed once at startup. Endpoints:
 |---|---|---|
 | `/v1/state` | GET | Full snapshot: sessions, servers, pending approvals, audit head |
 | `/v1/events` | GET | SSE stream of audit records as they are written |
-| `/v1/approvals/{id}` | POST | Console approval channel (race-safe: first writer wins). Not yet connected to the proxy; see [Approvals](https://github.com/bawbel/gate#approvals) |
+| `/v1/approvals/{id}` | POST | Console approval channel (the first answer to arrive wins). Not yet connected to the proxy; see [Approvals](https://github.com/bawbel/gate#approvals) |
 | `/` | GET | Embedded UI bundle |
 
 The console is read-only except for the approval endpoint. No endpoint can issue
@@ -682,7 +679,7 @@ the model's prompts or replies.
 - [DESIGN.md](https://github.com/bawbel/gate/blob/main/DESIGN.md) - normative specification.
 - [ARCHITECTURE.md](https://github.com/bawbel/gate/blob/main/ARCHITECTURE.md) - ecosystem map.
 - [docs/LANGUAGE.md](https://github.com/bawbel/gate/blob/main/docs/LANGUAGE.md) - canonical terminology.
-- [CHANGELOG.md](https://github.com/bawbel/gate/blob/main/CHANGELOG.md) - notable changes since the M0-M7 baseline.
+- [CHANGELOG.md](https://github.com/bawbel/gate/blob/main/CHANGELOG.md) - notable changes in each release.
 
 ## Related projects
 

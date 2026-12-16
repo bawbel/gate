@@ -9,7 +9,19 @@ engine, integrity pinning, operations layer, embedded console, and bawbel-hub)
 is described in docs/IMPLEMENTATION_STATUS.md rather than
 itemized here; this file picks up from that baseline.
 
-## [Unreleased]
+## [0.2.0rc1] - 2026-12-17
+
+0.1.1 was prepared but never tagged or published; its changes first ship here.
+
+### Added
+
+- `bawbel-gate lint` prints a `W-UNENFORCED` warning for each `subject.binary_integrity`
+  and each `integrity_watch` entry of kind `binary` or `remote_resource`. The schema
+  accepts them and the gate does not enforce them (DESIGN.md 2.2, #42). A warning does not
+  change the exit code.
+- `Changelog` project URL in package metadata.
+- `docs/ACS_CONFORMANCE.md`, `docs/ACS_GATE_MAPPING.md`, and
+  `docs/THREAT_MODEL.md` (#45).
 
 ### Changed
 
@@ -29,12 +41,6 @@ itemized here; this file picks up from that baseline.
   delete or rewrite it. Run that command, and check the `pattern:` lines of drafts that `learn
   synthesize` wrote.
 
-### Added
-
-- `bawbel-gate lint` prints a `W-UNENFORCED` warning for each `subject.binary_integrity`
-  and each `integrity_watch` entry of kind `binary` or `remote_resource`. The schema
-  accepts them and the gate does not enforce them (DESIGN.md 2.2, #42). A warning does not
-  change the exit code.
 ### Fixed
 
 - `serve --console` and `hub serve` no longer wait for a reverse DNS lookup of the bind address
@@ -78,26 +84,13 @@ itemized here; this file picks up from that baseline.
   clients. Migration: a gate that shipped a rewritten history, or a record the Hub stored
   without a `prev`, now gets an error where it used to get 200. Rows already stored are not
   changed.
-
-## [0.1.1] - 2026-10-12
-
-README and metadata fixes for the PyPI project page. No code changes.
-
-### Added
-
-- `Changelog` project URL in package metadata.
-- `docs/ACS_CONFORMANCE.md`, `docs/ACS_GATE_MAPPING.md`, and
-  `docs/THREAT_MODEL.md` (#45).
-
-### Fixed
-
 - README links, the console image, and in-page anchors were relative, so none
   of them resolved on the PyPI project page, which renders README.md. They are
   now absolute GitHub URLs, and the #27 and #28 references are links.
 - README statements the code does not back (#46): CEF/syslog export, alert
   events emitted without OTel, gate-side push to the hub, Postgres, hub
   quarantine and `gate.chain.gap`, the deny reasons table, and "feature-complete"
-  and "public API is stable" in Status (now "alpha (0.1.x)").
+  and "public API is stable" in Status.
 - SECURITY.md supported-versions table. README and docs/TESTING.md no longer
   hard-code a test count.
 - Removed the `sandboxing` package keyword: the gate is not a sandbox.
@@ -109,7 +102,7 @@ First release on PyPI: `pip install bawbel-gate`.
 ### Added
 
 - MCP multiplexer request loop (`mux/proxy.py`): `bawbel-gate serve` and
-  `serve --console` previously did nothing -- the enforce/learn loop was a
+  `serve --console` previously did nothing: the enforce/learn loop was a
   stub. Now spawns upstream servers, merges/namespaces `tools/list`, routes
   every `tools/call` through the policy engine, forwards on allow/approve,
   denies without touching upstream, and writes the hash-chained audit trail.
@@ -136,7 +129,7 @@ First release on PyPI: `pip install bawbel-gate`.
   server. Responses are now matched by `id`; upstream notifications are
   dropped and server-to-client requests refused with `-32601` (#21).
 - `bawbel-hub`'s `/v1/enroll` required the admin bearer token an unenrolled
-  gate doesn't have yet -- the single-use enrollment token is itself the
+  gate doesn't have yet: the single-use enrollment token is itself the
   credential (DESIGN.md 14.3). The documented enroll flow was unreachable.
 - `ConsoleServer` used a plain `http.server.HTTPServer` (one request at a
   time), so a single open `/v1/events` SSE connection starved every other
@@ -157,6 +150,5 @@ First release on PyPI: `pip install bawbel-gate`.
   ruleset: required signed commits, required PR review) hygiene that was
   previously either aspirational or entirely absent.
 
-[Unreleased]: https://github.com/bawbel/gate/compare/v0.1.1...HEAD
-[0.1.1]: https://github.com/bawbel/gate/compare/v0.1.0...v0.1.1
+[0.2.0rc1]: https://github.com/bawbel/gate/compare/v0.1.0...v0.2.0rc1
 [0.1.0]: https://github.com/bawbel/gate/releases/tag/v0.1.0
