@@ -13,6 +13,8 @@ itemized here; this file picks up from that baseline.
 
 ### Changed
 
+- CI runs macOS and Windows on every push to `develop` and `main`, and on a pull request only with the label
+  `full-matrix` (#333).
 - Windows (Python 3.12) is supported: its CI job passed on every run for two weeks (two runs were
   cancelled by a newer push), and a failure there now fails the workflow.
 - The README installs `bawbel-gate` with `pipx`, then `uv tool`, then `pip` inside a virtualenv, because `pip install`
