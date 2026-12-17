@@ -136,10 +136,12 @@ servers:
   - name: github
     command: github-mcp
     args: []
+    env: [GITHUB_TOKEN]      # names only; the value comes from the gate's environment
     manifest: /etc/bawbel/manifests/github-mcp.cap.yaml
   - name: filesystem
     command: fs-mcp
     args: ["--root", "/work"]
+    env: []                  # no variable beyond the baseline
     manifest: /etc/bawbel/manifests/fs-mcp.cap.yaml
 ```
 
@@ -150,6 +152,43 @@ a silent failure, and the gate does not have one. A non-null `webhook_url` with 
 channel is accepted, is not used, and is reported with a warning on stderr that never contains the
 URL. Decided by the maintainer on 2026-11-26. Tracked in
 [#239](https://github.com/bawbel/gate/issues/239).
+
+**Upstream environment.** A server entry may carry `env`, a list of environment variable names.
+The list holds names and never values: `gate.yaml` holds no value for any variable, and the
+value of a listed name is read from the gate's own environment when the upstream starts. Each
+name matches `^[A-Za-z_][A-Za-z0-9_]*$` and appears once in its list. An `env` that is not a
+list of such names is refused at load with a config error, and the gate does not start. This
+includes the mapping form `env: {NAME: value}`, because a field that is accepted and ignored is
+a silent failure. The error names the field and repeats no value.
+
+| `env` in the server entry | The upstream process starts with |
+|---|---|
+| A list, including `[]` | `PATH` and `HOME`, each when set in the gate's environment, and each listed name that is set in it. Nothing else. |
+| Absent, in 0.2.0 | The gate's whole environment, as before this paragraph. |
+| Absent, from 0.3.0 | The same as `env: []`. |
+
+A listed name that is not set in the gate's environment is not passed. The gate writes one line
+to stderr that names the server and the variable and never a value. There is no wildcard and
+no inherit-all entry. The baseline is `PATH` and `HOME` and no more; any other variable that an
+upstream needs is listed in its `env`.
+
+In 0.2.0, `bawbel-gate lint --config gate.yaml` prints a `W-ENV-INHERIT` warning for each
+server entry that has no `env` (11.5). The change in 0.3.0 is a behaviour change: the
+CHANGELOG entry for it is marked **Behaviour change**, and `W-ENV-INHERIT` is removed with it,
+because no entry inherits any longer. A deployment that relied on inheritance lists, in each
+entry, the variables that upstream needs. Until it does, the upstream starts without them, and
+one that then fails its handshake is suspended (3.3).
+
+A value is not written to the audit log, to stderr, to the console or to the Hub. The rule
+applies at the place where the gate starts an upstream process, so it holds for `serve` in
+enforce mode and in learning mode. It does not limit what an upstream process can do: its
+files, its network, and what it does with the variables it receives are unchanged. Credentials
+still live in the gate's environment (10, item 3); each upstream receives the ones its `env`
+names.
+
+**Implementation status: specified, not implemented.** In the current code the gate starts every
+upstream with its whole environment, and `serve` accepts an `env` key under a server and does
+not read it. Tracked in [#341](https://github.com/bawbel/gate/issues/341).
 
 ### 3.2 Tool namespacing
 
@@ -902,7 +941,9 @@ Stated plainly; these go in public docs, not only here.
    `web.fetched` until human clear. Taint scoping (7.3) reduces but will not remove this.
 3. **The gate trusts the host's routing.** A host that calls upstream servers directly
    bypasses everything. Deployment guidance: upstream server credentials live only in
-   the gate's environment, so direct connection fails auth.
+   the gate's environment, so direct connection fails auth. Each server entry's `env`
+   names the variables that server receives (3.1); until 0.3.0 an entry without `env`
+   receives all of them.
 4. **Approval quality is human quality.** The gate makes the decision point explicit
    and informed; it cannot make it wise.
 5. **Covert channels below guard thresholds remain.** Byte caps and secret scanning
@@ -963,7 +1004,7 @@ fails the pipeline. Treat approval regressions like performance regressions.
 bawbel-gate serve --config gate.yaml
 bawbel-gate learn [--duration 7d] | learn report | learn synthesize --out DIR
 bawbel-gate verify [SERVER] [--accept]
-bawbel-gate lint MANIFEST_DIR [--forbid-effect E --tools-with CAP]
+bawbel-gate lint MANIFEST_DIR [--forbid-effect E --tools-with CAP] [--config gate.yaml]
 bawbel-gate harden --ave AVE-ID [--manifest FILE] [--allow-unreviewed]
 bawbel-gate audit verify FILE | audit tail [--follow]
 bawbel-gate clear --session ID --confirm
@@ -981,6 +1022,14 @@ does not enforce (2.2): `subject.binary_integrity`, or an `integrity_watch` entr
 `kind` is `binary` or `remote_resource`. There is one warning per declaration, and it names
 the field and #42. A warning does not change the exit code. A manifest with no such
 declaration gets no warning. The warning is removed when the field is enforced.
+
+With `--config FILE`, `lint` also reads `gate.yaml` and reports a warning with code
+`W-ENV-INHERIT` for each server entry that has no `env` (3.1). There is one warning per
+entry, and it names the server and #341. A warning does not change the exit code. A
+`gate.yaml` in which every entry has `env` gets no warning. A `gate.yaml` that `serve` would
+refuse at load is reported with its config error and makes `lint` exit 1. Without `--config`,
+`lint` reads no `gate.yaml` and its output is unchanged. The warning is removed when the
+default changes in 0.3.0.
 
 ## 12. Roadmap and open questions
 
