@@ -103,7 +103,7 @@ headings of DESIGN.md, and the names under `tests/`.
 **Run**
 
 ```bash
-python3 -m venv "$VENV" >/dev/null 2>&1 || { rm -rf "$VENV"; virtualenv -q "$VENV"; }
+"${PYTHON:-python3}" -m venv "$VENV" >/dev/null 2>&1 || { rm -rf "$VENV"; virtualenv -q -p "${PYTHON:-python3}" "$VENV"; }
 "$VENV/bin/python" -m pip wheel --no-deps -q -w "$BASE/dist" "$REPO"
 "$VENV/bin/python" -m pip install -q "$BASE"/dist/bawbel_gate-*.whl
 ls "$BASE/dist"
