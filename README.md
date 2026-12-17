@@ -22,15 +22,19 @@ configuration.
 [Design](https://github.com/bawbel/gate/blob/main/DESIGN.md) · [Architecture](https://github.com/bawbel/gate/blob/main/ARCHITECTURE.md) · [Security](https://github.com/bawbel/gate/blob/main/SECURITY.md) · [Contributing](https://github.com/bawbel/gate/blob/main/CONTRIBUTING.md)
 
 ```bash
-pip install bawbel-gate
-pip install --pre bawbel-gate   # the 0.2.0rc1 release candidate
+pipx install bawbel-gate
+pipx install bawbel-gate==0.2.0rc1   # the 0.2.0rc1 release candidate
+uv tool install bawbel-gate          # an alternative to pipx
+pip install bawbel-gate              # inside a virtualenv
+pip install --pre bawbel-gate        # the 0.2.0rc1 release candidate, inside a virtualenv
 
 bawbel-gate serve --config gate.yaml --learn         # observe, enforce nothing
 bawbel-gate learn synthesize --out manifests/draft/  # draft manifests
 bawbel-gate serve --config gate.yaml                 # enforce
 ```
 
-`serve` is launched by your MCP client, not run by hand. Before the first `serve`, write
+`serve` is launched by your MCP client, not run by hand, and the client config must call the
+`bawbel-gate` that is on `PATH`: pipx puts it there. Before the first `serve`, write
 `gate.yaml` and one manifest per server. [Usage](https://github.com/bawbel/gate#usage) walks through each step and lists
 what is not supported yet; [Commands](https://github.com/bawbel/gate#commands) lists every command and option.
 
@@ -112,14 +116,29 @@ upstream servers' tools reach the client as `{server}__{tool}`.
 
 ### Install
 
-From [PyPI](https://pypi.org/project/bawbel-gate/) (Python 3.10 or later):
+From [PyPI](https://pypi.org/project/bawbel-gate/) (Python 3.10 or later). `bawbel-gate` is a command line tool, so
+install it with pipx or uv, which keep it in a virtual environment of its own:
 
 ```bash
-pip install bawbel-gate
+pipx install bawbel-gate
+uv tool install bawbel-gate    # an alternative to pipx
+pip install bawbel-gate        # inside a virtualenv
 bawbel-gate --version
 ```
 
-For the 0.2.0rc1 release candidate: `pip install --pre bawbel-gate`
+`pip install` outside a virtualenv stops with `externally-managed-environment` (PEP 668) on a Python that is marked as
+externally managed, such as the system Python of Ubuntu 24.04.
+
+For the 0.2.0rc1 release candidate: `pipx install bawbel-gate==0.2.0rc1`, or `pip install --pre bawbel-gate` inside a
+virtualenv.
+
+The MCP client config in step 2 starts `bawbel-gate` by name, so the client needs `bawbel-gate` on its `PATH`. pipx and
+uv put it in a bin directory of their own; if the tool says that directory is not on `PATH`, run `pipx ensurepath` or
+`uv tool update-shell`.
+
+If pipx says `File exists at ~/.local/bin/bawbel-gate`, an earlier `pip install --user` left a launcher there and pipx did not
+replace it, so the old command still runs. Remove that file, or run `pip uninstall bawbel-gate`, and then run
+`pipx install --force bawbel-gate`.
 
 To check where a release came from before you rely on it, see
 [docs/VERIFYING-RELEASES.md](https://github.com/bawbel/gate/blob/main/docs/VERIFYING-RELEASES.md).
@@ -129,7 +148,7 @@ The pinning example in step 5 uses `jq`. Install it with your package manager.
 The `ops` extra installs the OpenTelemetry exporter:
 
 ```bash
-pip install "bawbel-gate[ops]"
+pipx install "bawbel-gate[ops]"
 export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
 ```
 
@@ -140,7 +159,7 @@ endpoint, `serve` and `serve --learn` opened 0 connections.
 Unreleased changes on the `develop` branch:
 
 ```bash
-pip install "git+https://github.com/bawbel/gate.git@develop"
+pipx install "git+https://github.com/bawbel/gate.git@develop"
 ```
 
 ### Install (development)
@@ -164,7 +183,7 @@ The [`ci` workflow](https://github.com/bawbel/gate/blob/develop/.github/workflow
 | Linux | 3.11 | `test (py3.11, ubuntu-latest)` | supported |
 | Linux | 3.12 | `test (py3.12, ubuntu-latest)` | supported |
 | macOS | 3.12 | `test (py3.12, macos-latest)` | supported |
-| Windows | 3.12 | `test (py3.12, windows-latest)` | supported |
+| Windows | 3.12 | `test (py3.12, windows-latest)` | supported (the test suite passes in CI on every run). Not yet tried under an MCP client on Windows; a [first-run report](https://github.com/bawbel/gate/issues/new?template=first-run-report.yml) helps |
 
 Combinations that are not in the table (macOS and Windows on 3.10 and 3.11) are not tested. To compare the
 table with a run:
@@ -546,6 +565,8 @@ request that added this section.
   denied or timed-out approval is recorded as a deny, so it is not counted as a trifecta trip.
 - Upstream servers inherit the gate's environment. A variable set for the gate is visible to
   every upstream process, whether or not `gate.yaml` mentions it.
+- The gate does not sandbox the servers it starts: each runs as a child process with the gate's environment, files and
+  network.
 - The gate governs tool calls. A server's startup code runs with the user's rights and is not
   sandboxed: scan and review a server before you add it to `gate.yaml`, or run it isolated.
 - Do not use `--console` under an MCP client: it writes the console URL line to stdout, the
