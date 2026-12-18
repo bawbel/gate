@@ -812,6 +812,9 @@ chain. Argument payloads are hashed and not stored: a record holds `args_sha256`
 `--store-args` option for regulated deployments with their own encryption at rest is
 specified here and not built: no such option exists.
 
+In a `CALL_DECIDED` record, `taint` is the taint the decision was made against, not the taint
+after the call was forwarded and its response tagged.
+
 The records the gate writes are of five event types: `SESSION_START` (with
 `manifest_hashes`), `CALL_DECIDED` (the example above), `DRIFT_DETECTED` (`server`,
 `stored_hash`, `current_hash`), `SESSION_CLEAR` (the `clear` command) and `SESSION_END`.
