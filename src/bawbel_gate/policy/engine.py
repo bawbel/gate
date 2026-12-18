@@ -76,25 +76,25 @@ def resolve(
 
     effect: Effect = grant.effect
 
-    # Step 3: conditions — fail -> deny, never fallthrough
+    # Step 3: conditions - fail -> deny, never fallthrough
     if grant.conditions and not grant.conditions_ok(args):
         return Decision(effect=EFFECT_DENY, reason=REASON_CONDITION_FAILED)
 
-    # Step 4: argument guards — hit -> deny
+    # Step 4: argument guards - hit -> deny
     violation = manifest.guard_violation(tool, args)
     if violation == "secret_scan":
         return Decision(effect=EFFECT_DENY, reason=REASON_GUARD_SECRET_SCAN)
     if violation == "byte_cap":
         return Decision(effect=EFFECT_DENY, reason=REASON_GUARD_BYTE_CAP)
 
-    # Step 5: taint rules (lattice_min only — cannot raise effect)
+    # Step 5: taint rules (lattice_min only - cannot raise effect)
     for rule in manifest.taint_rules:
         if rule.matches_session(session.tainted_by):
             rule_effect = rule.effect_for(tool, manifest.trifecta)
             if rule_effect is not None:
                 effect = lattice_min(effect, rule_effect)
 
-    # Step 6: trifecta invariant — non-configurable, cannot be disabled
+    # Step 6: trifecta invariant - non-configurable, cannot be disabled
     if session.trifecta_third_leg(manifest.trifecta.get("external_comms", False)):
         effect = lattice_min(effect, EFFECT_APPROVE)
         if effect == EFFECT_APPROVE:

@@ -33,6 +33,7 @@ from bawbel_gate._const import (
     HTTP_SHUTDOWN_TIMEOUT_S,
     SSE_HEARTBEAT_INTERVAL_S,
 )
+from bawbel_gate._http import BoundHTTPServer
 from bawbel_gate.console.auth import mint_token, verify_token
 from bawbel_gate.console.approvals import ApprovalDecision, ApprovalRegistry
 from bawbel_gate.console.state import ConsoleState, serialize_state
@@ -421,7 +422,7 @@ class ConsoleServer:
         # a single open SSE connection would starve every other request -- state
         # polls, the approval endpoint, even the page itself -- until it closed.
         # Port 0 lets the OS pick a free port (useful in tests).
-        self._httpd = http.server.ThreadingHTTPServer((host, port), _Handler)
+        self._httpd = BoundHTTPServer((host, port), _Handler)
         self._httpd.daemon_threads = True
         self._httpd.timeout = HTTP_SERVER_POLL_S
 

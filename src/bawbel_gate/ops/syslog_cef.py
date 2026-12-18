@@ -1,6 +1,6 @@
 """CEF/syslog formatter for the six alertable event classes.
 
-See DESIGN.md 8.5 — SIEMs without OTel ingestion.
+See DESIGN.md 8.5 - SIEMs without OTel ingestion.
 
 CEF format: CEF:Version|Device Vendor|Device Product|Device Version|
             Device Event Class ID|Name|Severity|[Extension]

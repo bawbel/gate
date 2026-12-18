@@ -6,6 +6,11 @@ All tests in this file must fail until integrity/pinning.py is implemented.
 
 from __future__ import annotations
 
+import json
+import tempfile
+from pathlib import Path
+
+import yaml
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -138,3 +143,47 @@ class TestDriftResult:
         assert result.drifted is True
         assert result.stored_hash == stored
         assert result.current_hash != stored
+
+
+class TestPinUnderSubjectProperties:
+    """A pin under subject, where DESIGN.md 4.1 and the schema put it, is read and written there."""
+
+    @staticmethod
+    def _manifest(tmp: Path, pin: str | None) -> Path:
+        base = Path(__file__).parent.parent / "fixtures" / "proxy_test.cap.yaml"
+        raw = yaml.safe_load(base.read_text(encoding="utf-8"))
+        if pin is not None:
+            raw["subject"]["tool_schema_integrity"] = pin
+        out = tmp / "files.cap.yaml"
+        out.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
+        return out
+
+    @given(tools=tools_list)
+    @settings(max_examples=50, deadline=None)
+    def test_pin_under_subject_loads_unchanged(self, tools):
+        """The loader returns the pin stored under subject, for any tool list."""
+        from bawbel_gate.integrity.pinning import pin_tool_schema
+        from bawbel_gate.policy.manifest import load_manifest
+        pin = pin_tool_schema(tools)
+        with tempfile.TemporaryDirectory() as d:
+            manifest = self._manifest(Path(d), pin)
+            assert load_manifest(manifest, "files").tool_schema_integrity == pin
+
+    @given(tools=tools_list)
+    @settings(max_examples=25, deadline=None)
+    def test_verify_accept_round_trips_through_the_loader(self, tools):
+        """verify --accept writes a manifest that the loader accepts, with the same pin."""
+        from click.testing import CliRunner
+
+        from bawbel_gate.cli import main
+        from bawbel_gate.integrity.pinning import pin_tool_schema
+        from bawbel_gate.policy.manifest import load_manifest
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            tools_file = tmp / "tools.json"
+            tools_file.write_text(json.dumps(tools), encoding="utf-8")
+            manifest = self._manifest(tmp, None)
+            args = ["verify", str(tools_file), str(manifest), "--accept"]
+            result = CliRunner().invoke(main, args)
+            assert result.exit_code == 0, result.output
+            assert load_manifest(manifest, "files").tool_schema_integrity == pin_tool_schema(tools)
