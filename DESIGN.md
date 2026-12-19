@@ -128,7 +128,7 @@ After:
 schema: bawbel/gate-config/v1
 audit_log: /var/log/bawbel/gate.audit.jsonl
 approval:
-  channel: terminal          # terminal | webhook | slack
+  channel: terminal          # only terminal is implemented; webhook and slack are reserved
   webhook_url: null
   timeout_seconds: 120
   on_timeout: deny
@@ -142,6 +142,14 @@ servers:
     args: ["--root", "/work"]
     manifest: /etc/bawbel/manifests/fs-mcp.cap.yaml
 ```
+
+**Approval channel.** Only `terminal` is implemented. `webhook` and `slack` are reserved names,
+kept in this enum and in the manifest schema (4.2): a `gate.yaml` that sets one is refused at
+load with a config error, and the gate does not start. A channel that is accepted and ignored is
+a silent failure, and the gate does not have one. A non-null `webhook_url` with the `terminal`
+channel is accepted, is not used, and is reported with a warning on stderr that never contains the
+URL. Decided by the maintainer on 2026-11-26. Tracked in
+[#239](https://github.com/bawbel/gate/issues/239).
 
 ### 3.2 Tool namespacing
 
@@ -205,6 +213,80 @@ when the manifest declares a pin. `resources/read` and `prompts/get` return
 attacker-controllable content (T1, 2.1) and are not proxied in v1. A release that
 proxies any content-bearing method passes its response through the provenance tagger
 before returning it.
+
+### 3.4 Upstream process environment
+
+**Implementation status: specified, not implemented.** Tracked in
+[#231](https://github.com/bawbel/gate/issues/231). This subsection is a behaviour change:
+until it is implemented an upstream server starts with the gate's whole environment. Points
+1, 4 and 5 were open and are settled by the maintainer's decision of 2026-12-18.
+
+The environment an upstream process starts with is built, not inherited. It is the baseline
+below plus each name in the manifest's `environment.allow` (4.2) that is set in the gate's own
+environment. Nothing else is passed. Credentials still live in the gate's environment (10,
+item 3), and each upstream receives only the ones its manifest names.
+
+1. **Baseline.** A short fixed list of variables that most programs need to start, kept in
+   one place in the code, each passed when it is set in the gate's environment. On POSIX:
+   `PATH`, `HOME`, `LANG`, `LC_ALL` and `TMPDIR`. On Windows: `PATH`, `PATHEXT`,
+   `SYSTEMROOT`, `COMSPEC`, `TEMP` and `TMP`. Both lists are to be proven by the
+   implementation PR on Linux, macOS and Windows CI with real stdio servers. That PR carries
+   the `full-matrix` label so that the macOS and Windows jobs run.
+2. **Declared names.** `environment.allow` is a list of variable names. A name matches
+   exactly on POSIX and without regard to case on Windows. The gate passes the value it has
+   and never invents one. An `allow` that is not a list of such names, the mapping form
+   `{NAME: value}` included, is a manifest error at load, and the gate exits 1. The message
+   names the field and the expected type only, and never a value. Other manifest load errors
+   are out of scope here and are left to a follow-up issue.
+3. **A declared name that is not set** in the gate's environment is not passed. The gate
+   writes one line to stderr that names the server and the variable, and never a value.
+4. **No wildcard, no inherit-all and no migration aid.** A manifest cannot ask for the
+   whole environment, and no gate option does. A switch that restores the old behaviour is
+   the old behaviour. Decided by the maintainer on 2026-12-18.
+5. **No literal values.** The manifest names variables and does not set them. It carries no
+   value, not even a non-secret one such as a log level. Decided by the maintainer on
+   2026-12-18.
+6. **Visibility.** Names are in the manifest and so are covered by `manifest_sha256` (4), and
+   a change shows in the audit chain. A value is never written to the audit log, stderr,
+   the console or the Hub. The names each upstream was started with are written to the
+   `SESSION_START` record as `upstream_env` (8.6), and `posture` reports them from the audit
+   log (8.5), names and no value.
+7. **Learning mode** builds the environment the same way.
+8. **Migration.** A deployment that relied on inheritance lists, in each manifest, the
+   variables that upstream needs. Until it does, the upstream starts without them. A server
+   that then fails its handshake is suspended (3.3). When the manifest of such a server has
+   no `environment` member, the gate also writes one line to stderr that names the server,
+   says that it started with the baseline only, and names the field `environment.allow`. The
+   line holds no value. A manifest that has an `environment` member, `allow` empty included,
+   gets no such line. The README and the CHANGELOG say so.
+
+This does not limit an upstream's network or file access, and it does not change what the
+gate does with arguments or results.
+
+What the implementation PR tests first. The first four are property tests committed before
+the code (CONTRIBUTING.md, "Property test before implementation"); the rest are ordinary
+tests. None is written here:
+
+- a variable that is neither in the baseline nor declared never reaches the child, for any
+  set of variables in the gate's environment;
+- a declared variable that is set reaches the child with the gate's value, and only that
+  child;
+- a declared variable that is not set is absent from the child and named on stderr, and no
+  value appears on stderr;
+- the manifest schema rejects an empty name, a name with `=`, a wildcard, and a duplicate;
+- a manifest whose `environment.allow` is a mapping `{NAME: value}` is refused at load with
+  exit 1, and the message names the field and the expected type and holds neither the value
+  nor the mapping;
+- an upstream whose manifest has no `environment` member and whose handshake fails causes
+  the stderr line of point 8, without a value; one whose manifest has an `environment`
+  member causes none;
+- a real stdio server starts under the baseline, and under the baseline plus a declared
+  name, on Linux, macOS and Windows CI (point 1);
+- the `SESSION_START` record carries `upstream_env` with, for each upstream, the sorted names
+  the gate passed to it, baseline included, and a marker value set in the gate's environment
+  for a declared name appears nowhere in the audit log;
+- `posture` given an audit log reports those names for each server and no value, and reads no
+  manifest.
 
 ## 4. Capability manifest
 
@@ -333,6 +415,17 @@ integrity_watch:
     "integrity_watch": {
       "type": "array",
       "items": {"$ref": "#/$defs/integrityWatch"}
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allow": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"}
+        }
+      }
     },
     "approval": {
       "type": "object",
@@ -614,6 +707,13 @@ Events, exhaustively:
 | `SESSION_CLEAR` | operator CLI | reset taint, audit |
 | `SESSION_END` | transport close | final audit record, chain head printed |
 
+These are the events of the state machine. The gate writes five of them as audit records
+(8.6): `SESSION_START`, `DRIFT_DETECTED`, `SESSION_CLEAR` and `SESSION_END`, and a
+`CALL_DECIDED` record for each `tools/call` (the decision, not a separate event above). The
+other names, `TOOL_LIST`, `CALL_RECEIVED`, `RESPONSE_RECEIVED`, `APPROVAL_GRANTED`,
+`APPROVAL_DENIED` and `APPROVAL_TIMEOUT`, are defined in `_const.py` and are not written
+anywhere.
+
 Rejected calls return a JSON-RPC error with a structured, non-negotiable message:
 `{"code": -32031, "message": "bawbel-gate: denied", "data": {"reason": "...", "ave": [...]}}`.
 The `data.ave` field lists AVE IDs whose mitigation stanza produced the blocking rule,
@@ -654,8 +754,10 @@ Mechanisms that keep approvals rare and meaningful:
 
 - Approvals fire only on trifecta third-leg and explicitly `approve`-granted tools.
   Ordinary denies are silent to the human (logged, returned to the model as errors).
-- Approval prompts show: tool, full arguments (secret-redacted), which taint classes
-  and which rule caused the downgrade, and the AVE IDs behind the rule. One keystroke.
+- Approval prompts show: tool, full arguments (secret-redacted), which taint classes,
+  the reason code for the downgrade, and the AVE IDs behind it. One keystroke. (The prompt
+  does not show a rule id: `Decision.rule_ids` exists and nothing fills it. Showing the
+  rule is not built.)
 - Duplicate-call collapsing: an identical call (same tool, same canonical args) within
   the same task scope reuses the prior grant for `approve`-level effects.
 
@@ -667,17 +769,42 @@ $ bawbel-gate learn --config gate.yaml --duration 7d
 $ bawbel-gate learn report
   github-mcp: 6 of 41 tools used; 3 arg-space observations attached
 $ bawbel-gate learn synthesize --out manifests/
-  wrote github-mcp.cap.yaml   (6 allow grants, narrowed conditions, wildcard deny)
-  wrote fs-mcp.cap.yaml       (4 allow grants, path conditions from observed roots)
+  wrote github-mcp.cap.yaml   (6 allow grants, wildcard deny)
+  wrote fs-mcp.cap.yaml       (4 allow grants, wildcard deny)
   NOTE: synthesized manifests set trifecta flags from server classification DB;
   review before enforcing. `learn synthesize` output is a draft, not a policy.
 ```
 
-Synthesis rules: observed tools get `allow` with conditions narrowed to observed
-argument patterns where a safe generalization exists (repo owner prefixes, path roots);
-everything unobserved gets the wildcard `deny`; write-class tools on trifecta-complete
-servers get `approve` regardless of observation. The report doubles as the first-run
-demo: "everything your agents did last week that no one explicitly authorized."
+Synthesis rules: observed tools get `allow` with an editable placeholder condition for
+each string argument; everything unobserved gets the wildcard `deny`; write-class tools on
+trifecta-complete servers get `approve` regardless of observation. The report doubles as
+the first-run demo: "everything your agents did last week that no one explicitly
+authorized."
+
+**What learning mode records.** For each argument of each call it records the argument path,
+the value type and a length bucket, and for a string value a character class. It records no
+argument text. A top-level argument name is recorded when it is an identifier and as `<key>`
+otherwise, and a name below the top level is recorded as `*`, because those names are data a
+caller chose and not names a tool declared. A length bucket is one of `0`, `1-8`, `9-32`,
+`33-128`, `129-1024` and `1025+`, counted in characters. A character class is one of `empty`,
+`digits`, `alpha`, `alnum`, `path`, `text` and `other`. `learn report` and `learn synthesize`
+copy no text from an observations file, including a file written by an earlier version. A
+draft manifest is meant to be reviewed and committed, so for each string argument whose path
+this version recorded, `learn synthesize` writes a placeholder condition with a comment that
+names the observed shape. Only the placeholder text itself matches it, until a person
+replaces it with the values the argument may take.
+
+`serve --learn --keep-argument-values` also keeps the first 32 characters of each string
+value in the observations file. It prints a warning when learning starts, opens the file
+without following a symbolic link, sets mode 0600 on POSIX systems (Windows ignores file
+modes) and starts each write with a header record that says the file holds argument text.
+The flag changes what the observations file holds and nothing else: the report and the draft
+manifest still copy no text.
+
+An observations file written by an earlier version, or with the flag, holds argument text.
+`serve --learn`, `learn report` and `learn synthesize` say so on stderr when they find one. The
+warning names the exact path of the file and the command that deletes it; the gate does not
+delete the file, rewrite its text or change its mode.
 
 ## 8. Integrity pinning and drift detection
 
@@ -715,7 +842,8 @@ operational feed. The gate additionally emits:
 
 - **OpenTelemetry**: one span per decision pipeline traversal
   (`bawbel.gate.decision`), attributes: server, tool, effect, reason, taint classes,
-  rule id, AVE ids, latency. OTLP/gRPC exporter, standard env config
+  AVE ids, latency. A rule id is not emitted: `Decision.rule_ids` exists and nothing fills
+  it. OTLP/gRPC exporter, standard env config
   (`OTEL_EXPORTER_OTLP_ENDPOINT`).
 - **Syslog/CEF** (v1.1): mapped subset for SIEMs without OTel ingestion.
 
@@ -729,6 +857,15 @@ Alertable event classes, emitted as structured log events regardless of exporter
 | `gate.secretscan.hit` | high | exfiltration attempt via arguments |
 | `gate.approval.timeout` | low | unattended agent hit a human gate |
 | `gate.chain.gap` | critical | audit log tamper indicator |
+
+**Posture and the upstream environment.** `bawbel-gate posture` reports, for each server,
+the variable names that server was started with (3.4): the names the gate actually passed,
+baseline included. It reads them from the audit log, from the `upstream_env` member of the
+`SESSION_START` record (8.6), and uses the last such record in the log. `posture` keeps
+`--audit-log` as its only input and reads no manifest. It reports names and never values. A
+log with no `upstream_env` has nothing to report here. **Implementation status: specified,
+not implemented.** Today `posture` takes an audit log and no manifest, and reports no
+environment.
 
 ### 8.6 Audit log
 
@@ -765,8 +902,30 @@ JCS, drop both hash fields, and concatenate the raw previous digest.
 
 Chain head is printed at `SESSION_END` and can be anchored externally (git note,
 Vault KV, or a transparency log later). `bawbel-gate audit verify <file>` replays the
-chain. Argument payloads are hashed, not stored, by default; `--store-args` exists
-for regulated deployments with their own encryption at rest.
+chain. Argument payloads are hashed and not stored: a record holds `args_sha256` only. A
+`--store-args` option for regulated deployments with their own encryption at rest is
+specified here and not built: no such option exists.
+
+In a `CALL_DECIDED` record, `taint` is the taint the decision was made against, not the taint
+after the call was forwarded and its response tagged.
+
+The records the gate writes are of five event types: `SESSION_START` (with
+`manifest_hashes`), `CALL_DECIDED` (the example above), `DRIFT_DETECTED` (`server`,
+`stored_hash`, `current_hash`), `SESSION_CLEAR` (the `clear` command) and `SESSION_END`.
+The other event names in the events table of section 6 are not written.
+
+**`upstream_env` in `SESSION_START`.** Implementation status: specified, not implemented
+(3.4, tracked in [#231](https://github.com/bawbel/gate/issues/231)). `SESSION_START` gains
+the member `upstream_env`: an object from server name to the list of variable names the gate
+actually passed to that upstream, baseline included, each name once, sorted by Unicode code
+point. A name that was not set in the gate's environment, and so not passed, is not listed.
+The member holds names and never a value. The names go wherever the audit record goes: the
+local JSONL and, when the gate is enrolled, the Hub (13.2). A value goes nowhere. The member
+is inside `record minus hash` like every other member, so the hash covers it. A record
+written before this change has no `upstream_env`.
+
+GATE-90 ([#345](https://github.com/bawbel/gate/issues/345)) adds `gate_version` to the same
+`SESSION_START` record. The two members make one record change.
 
 ## 9. AVE records: schema 1.3.0
 
@@ -853,7 +1012,9 @@ Stated plainly; these go in public docs, not only here.
    `web.fetched` until human clear. Taint scoping (7.3) reduces but will not remove this.
 3. **The gate trusts the host's routing.** A host that calls upstream servers directly
    bypasses everything. Deployment guidance: upstream server credentials live only in
-   the gate's environment, so direct connection fails auth.
+   the gate's environment, so direct connection fails auth. Each upstream receives the
+   baseline and the names its manifest lists in `environment.allow` (3.4, specified, not
+   implemented), and nothing else.
 4. **Approval quality is human quality.** The gate makes the decision point explicit
    and informed; it cannot make it wise.
 5. **Covert channels below guard thresholds remain.** Byte caps and secret scanning
@@ -1060,15 +1221,80 @@ ack. Crash at any point re-sends from the cursor; the dedup key
 | Status | Body | Gate behavior |
 |---|---|---|
 | `200` | `{"acked": {"6f1c92e4": 41205, ...}}` | advance cursors |
-| `409` | `{"error": "chain_mismatch", "session": "...", "expected_prev": "sha256:..."}` | re-send from indicated position; if local chain disagrees, raise `gate.chain.gap` locally and stop shipping that session |
-| `422` | `{"error": "schema", "index": 3}` | quarantine record, alert, continue batch remainder |
+| `409` | `{"error": "chain_mismatch", "reason": "seq_gap", "session": "...", "expected_prev": "sha256:...", "expected_seq": 41206}` | re-send from indicated position; if local chain disagrees, raise `gate.chain.gap` locally and stop shipping that session |
+| `422` | `{"error": "schema", "index": 3, "reason": "seq"}` | the batch was refused whole. Quarantine the record, alert, and stop shipping that session (OPEN, see below) |
 | `429` | `Retry-After: n` | back off; JSONL keeps buffering, nothing is lost |
+| `400` | `{"error": "bad_content_length"}` or `{"error": "incomplete_body"}` | fix the request |
+| `408` | `{"error": "request_timeout"}` | resend the batch |
+| `411` | `{"error": "length_required"}` | send a `Content-Length`. A chunked body is not accepted |
+| `413` | `{"error": "too_large", "max_bytes": 1048576}` | split the batch |
 
 **Chain verification on ingest.** The platform verifies `hash` and `prev` linkage per
 session on arrival. A gap or mismatch is not treated as a sync bug: it raises
 `gate.chain.gap` (critical, DESIGN.md 8.5) and quarantines the batch. The sync
 integrity check and the tamper-evidence control are the same code path by
 construction.
+
+**What the Hub accepts.** A batch is accepted whole or refused whole: nothing is stored from a
+batch that has one record the Hub cannot place. A record is accepted only as one of these:
+
+| Kind | Condition |
+|---|---|
+| replay | the Hub already holds that `(gate_id, session, seq)` and the record is identical to the held one. Nothing is stored and no counter moves |
+| next | the session is held, `seq` is the held head's `seq` plus one, `prev` is the held head's `hash`, and `hash` recomputes |
+| first | the session is not held, `seq` is 1, `prev` is the genesis value, and `hash` recomputes |
+| restart | the session is not held, the record is a `SESSION_START`, its `prev` is the `hash` of a record the Hub holds for the same `gate_id` that no held record already follows, its `seq` is that record's `seq` plus one, and `hash` recomputes |
+
+A gate resumes the chain from its audit log on each run, so a second run continues the chain and
+the `seq` under a new session id. That is the restart, and the only legitimate way for a `seq` to
+jump. A `409` carries one `reason`: `prev` (does not link), `hash` (does not recompute),
+`seq_gap` (`seq` is not the next one), `rewrite` (the Hub holds that `seq` with other content) or
+`fork` (a restart from a record that is already followed). `acked` is the highest `seq` in the
+batch that was verified, either stored now or already held identically. It is not the Hub's head,
+so a gate that resends an old prefix is told about that prefix only. A `422` means a record is not
+shaped like an audit record: not an object, a `session` that is not a non-empty string, a `seq`
+that is not an integer from 1 to 2^63-1, or a `hash` or `prev` that is missing or empty. Nothing
+from the record is echoed in the answer.
+
+**The restart rule, in full.** A record is a restart only if every one of these holds, and
+otherwise the batch is refused:
+
+1. The Hub does not hold the record's session. A record of a held session is a replay or a
+   `next` record, never a restart.
+2. The record's event is `SESSION_START`.
+3. Its `prev` is the `hash` of a record the Hub holds for the same `gate_id`, in any session of
+   that gate, or of a record accepted earlier in the same batch. A record of another gate never
+   counts. A `prev` that names no such record is refused with `prev`.
+4. That record is not followed: no held record of the gate, and no record accepted earlier in
+   the batch, has it as `prev`. A second restart from the same record is refused with `fork`.
+5. Its `seq` is that record's `seq` plus one. Any other `seq` is refused with `seq_gap`.
+6. Its `hash` recomputes with that `prev`.
+
+When a batch holds several sessions, they are checked in the order of their first record's
+`seq`, so a restart is explained by the records before it in the same batch whatever order the
+batch lists the sessions in. A first record with the genesis `prev` and a `seq` of 1 is a
+`first` record, not a restart: that is how a rotated log starts a new chain. Any other first
+record is refused, with `seq_gap` if its `prev` is the genesis value and `prev` otherwise.
+
+`acked` is the highest `seq`, per session, in the batch that was verified. A record that was
+stored now and a record the Hub already held identically both count. It is never the Hub's
+head: a gate that resends records 1 to 3 of a session the Hub holds to 6 is acked to 3, so its
+cursor cannot move past records it did not send.
+
+**Migration.** None is provided for rows that earlier ingest code stored without verifying them
+(a record with a `hash` and no `prev`). No such database is known, and nothing repairs one.
+
+**Request limits.** The Hub reads a body only up to a configured size (default 1 MiB, about ten
+times a full batch of 200 decision records) and answers a larger `Content-Length` with `413`
+before reading any of it. A body has a total deadline (default 10 s). The server runs one thread
+per connection, so a client that stalls holds its own thread. Not yet bounded: the time a client
+may take to send its headers, the number of threads, and the rate per credential (HUB-R12).
+
+**OPEN.** (1) Whether a refused batch is kept in a quarantine table, which 13.2 above still says
+and which nothing implements. (2) What a gate does after a `422`: skipping the bad record would
+leave a gap, so the draft says stop shipping that session. (3) Answered: the maintainer accepted the
+restart rule as implemented on 2026-11-26, so a restart may name any unfollowed record of the
+gate. (4) Whether the default limits are right.
 
 **Retention interaction.** Local JSONL rotation is permitted only past the acked
 cursor in fleet mode; in local-only mode, rotation policy is operator-defined and

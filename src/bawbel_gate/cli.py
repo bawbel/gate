@@ -13,6 +13,8 @@ from bawbel_gate._const import (
     CONSOLE_DEFAULT_PORT,
     HUB_DEFAULT_HOST,
     HUB_DEFAULT_PORT,
+    HUB_MAX_BODY_BYTES,
+    HUB_REQUEST_TIMEOUT_S,
     LINT_UNENFORCED_ISSUE,
     LINT_WARN_UNENFORCED,
 )
@@ -40,9 +42,19 @@ def main() -> None:
     help=f"Start the embedded console on HOST:PORT. Env: BAWBEL_CONSOLE_ADDR. "
          f"Default: {CONSOLE_DEFAULT_HOST}:{CONSOLE_DEFAULT_PORT}.",
 )
-def serve(config: Path, learn_mode: bool, console_addr: str | None) -> None:
+@click.option(
+    "--keep-argument-values", "keep_values", is_flag=True, default=False,
+    help="With --learn: also keep the first 32 characters of each string argument value, in "
+         "clear text, in learn.observations.jsonl (mode 0600).",
+)
+def serve(
+    config: Path, learn_mode: bool, console_addr: str | None, keep_values: bool = False
+) -> None:
     """Start the gate proxy (or in learning mode, a transparent recorder)."""
     from bawbel_gate.mux.config import load_config, ConfigError
+    if keep_values and not learn_mode:
+        click.echo("bawbel-gate: --keep-argument-values needs --learn", err=True)
+        sys.exit(2)
     try:
         cfg = load_config(config)
     except ConfigError as exc:
@@ -51,11 +63,22 @@ def serve(config: Path, learn_mode: bool, console_addr: str | None) -> None:
 
     console_state = _start_console_server(console_addr, cfg) if console_addr is not None else None
 
+    # stdout is the JSON-RPC channel of an MCP stdio server. The banner goes to stderr.
     if learn_mode:
-        click.echo("bawbel-gate: learning mode active — enforcing NOTHING, recording everything")
-        _run_learn_serve(cfg, console_state)
+        click.echo(
+            "bawbel-gate: learning mode active: enforcing NOTHING, recording everything", err=True
+        )
+        if keep_values:
+            click.echo(
+                "bawbel-gate: warning: --keep-argument-values keeps the first 32 characters of "
+                "every string argument value in clear text in learn.observations.jsonl (mode "
+                "0600 on POSIX systems; Windows ignores it). Treat that file as sensitive.",
+                err=True,
+            )
+        _warn_if_argument_text(Path("learn.observations.jsonl"))
+        _run_learn_serve(cfg, console_state, keep_values)
     else:
-        click.echo("bawbel-gate: enforcement mode active")
+        click.echo("bawbel-gate: enforcement mode active", err=True)
         _run_enforce_serve(cfg, console_state)
 
 
@@ -85,22 +108,46 @@ def _start_console_server(addr: str, cfg) -> "ConsoleState":  # type: ignore[no-
     return state
 
 
-def _run_learn_serve(cfg, console_state) -> None:  # type: ignore[no-untyped-def]
+def _warn_if_argument_text(obs: Path) -> None:
+    """Say so when an observations file holds argument text (an earlier version, or the flag)."""
+    import shlex
+    from bawbel_gate.learn.recorder import file_holds_argument_text
+    if file_holds_argument_text(obs):
+        exact = obs.resolve()
+        delete = f'del "{exact}"' if sys.platform == "win32" else f"rm {shlex.quote(str(exact))}"
+        click.echo(
+            f"bawbel-gate: warning: {exact} holds argument text in clear text (written by an "
+            "earlier version or with --keep-argument-values). Treat it as sensitive. The gate "
+            "never rewrites or deletes this file, and serve --learn only appends to it. "
+            f"To delete it, run: {delete}",
+            err=True,
+        )
+
+
+def _run_learn_serve(cfg, console_state, keep_values=False) -> None:  # type: ignore[no-untyped-def]
     """Transparent proxy with learning recorder. See DESIGN.md 7.5, mux/proxy.py."""
     from bawbel_gate.mux.proxy import run_learn
+    from bawbel_gate.policy.manifest import ManifestError
     try:
-        run_learn(cfg, console_state=console_state)
+        run_learn(cfg, console_state=console_state, keep_argument_values=keep_values)
     except KeyboardInterrupt:
-        click.echo("bawbel-gate: stopped")
+        click.echo("bawbel-gate: stopped", err=True)
+    except ManifestError as exc:
+        click.echo(f"bawbel-gate: manifest error: {exc}", err=True)
+        sys.exit(1)
 
 
 def _run_enforce_serve(cfg, console_state) -> None:  # type: ignore[no-untyped-def]
     """Full enforcement proxy. See DESIGN.md 3.3, 5.2, mux/proxy.py."""
     from bawbel_gate.mux.proxy import run_enforce
+    from bawbel_gate.policy.manifest import ManifestError
     try:
         run_enforce(cfg, console_state=console_state)
     except KeyboardInterrupt:
-        click.echo("bawbel-gate: stopped")
+        click.echo("bawbel-gate: stopped", err=True)
+    except ManifestError as exc:
+        click.echo(f"bawbel-gate: manifest error: {exc}", err=True)
+        sys.exit(1)
 
 
 # ---------------------------------------------------------------------------
@@ -118,6 +165,7 @@ def learn_group() -> None:
 def learn_report(obs: Path) -> None:
     """Print per-server tool usage report from learning mode observations."""
     from bawbel_gate.learn.report import render_report
+    _warn_if_argument_text(obs)
     render_report(obs, sys.stdout)
 
 
@@ -129,6 +177,7 @@ def learn_report(obs: Path) -> None:
 def learn_synthesize(obs: Path, out: Path) -> None:
     """Generate draft capability manifests from learning mode observations."""
     from bawbel_gate.learn.synthesize import synthesize_manifests
+    _warn_if_argument_text(obs)
     synthesize_manifests(obs, out)
 
 
@@ -274,19 +323,27 @@ def lint(
 
 
 # ---------------------------------------------------------------------------
-# verify — tool schema pinning check and re-pin
+# verify - tool schema pinning check and re-pin
 # ---------------------------------------------------------------------------
 
 @main.command("verify")
 @click.argument("tools_json", type=click.Path(exists=True, path_type=Path))
 @click.argument("manifest_file", type=click.Path(exists=True, path_type=Path))
 @click.option("--accept", is_flag=True, default=False,
-              help="Accept the current schema and update the pin in the manifest.")
+              help="Store the current hash of TOOLS_JSON in the manifest. "
+                   "Review what changed first.")
 def verify(tools_json: Path, manifest_file: Path, accept: bool) -> None:
     """Check or update the tool schema pin in a manifest. See DESIGN.md 8.1.
 
     TOOLS_JSON is a JSON file containing the tools/list response body (list of tool objects).
     MANIFEST_FILE is the capability manifest YAML to check or update.
+
+    --accept is the review step. verify prints the stored and the current hash and nothing else
+    about what changed, so compare the tool descriptions yourself before you run it. With
+    --accept it stores the current hash of TOOLS_JSON in the manifest, replacing a stored pin
+    that no longer matches, and it moves a pin found at the top level of the manifest under
+    subject. Without --accept, it compares the pin under subject, and a pin at the top level
+    exits 1.
     """
     import json as _json
     import yaml as _yaml
@@ -298,17 +355,65 @@ def verify(tools_json: Path, manifest_file: Path, accept: bool) -> None:
         sys.exit(1)
 
     manifest_raw = _yaml.safe_load(manifest_file.read_text(encoding="utf-8"))
-    stored_pin = manifest_raw.get("tool_schema_integrity")
+    subject = manifest_raw.get("subject", {})
+    if not isinstance(subject, dict):
+        click.echo(f"bawbel-gate: {manifest_file.name}: subject must be a mapping", err=True)
+        sys.exit(1)
+
+    def _save() -> None:
+        manifest_file.write_text(
+            _yaml.dump(manifest_raw, default_flow_style=False, sort_keys=False),
+            encoding="utf-8",
+        )
+
+    # The pin belongs under subject (DESIGN.md 4.1). The schema does not allow it at the top
+    # level. Without --accept, a pin found there is reported and nothing is changed; with
+    # --accept it is moved under subject. A top-level field that is null holds no pin.
+    has_top_level_field = "tool_schema_integrity" in manifest_raw
+    top_level_pin = manifest_raw.get("tool_schema_integrity")
+    if has_top_level_field and top_level_pin is not None and not accept:
+        click.echo(
+            f"bawbel-gate: {manifest_file.name}: legacy top-level pin found; "
+            "run verify --accept to move it under subject",
+            err=True,
+        )
+        sys.exit(1)
+    if accept and has_top_level_field:
+        if top_level_pin is None:
+            del manifest_raw["tool_schema_integrity"]
+            _save()
+            click.echo(
+                "bawbel-gate: removed an empty tool_schema_integrity field from the top "
+                f"level of {manifest_file.name}",
+                err=True,
+            )
+        else:
+            if subject.get("tool_schema_integrity") not in (None, top_level_pin):
+                click.echo(
+                    f"bawbel-gate: {manifest_file.name}: tool_schema_integrity is set at the "
+                    "top level and under subject with different values; nothing was changed. "
+                    "Remove one of them by hand and run verify again.",
+                    err=True,
+                )
+                sys.exit(1)
+            del manifest_raw["tool_schema_integrity"]
+            manifest_raw.setdefault("subject", {})["tool_schema_integrity"] = top_level_pin
+            _save()
+            click.echo(
+                f"bawbel-gate: moved tool_schema_integrity from the top level to subject "
+                f"in {manifest_file.name}",
+                err=True,
+            )
+        subject = manifest_raw.get("subject", {})
+
+    stored_pin = subject.get("tool_schema_integrity")
     current_pin = pin_tool_schema(tools)
 
     if stored_pin is None:
         click.echo(f"no pin stored in {manifest_file.name}")
         if accept:
-            manifest_raw["tool_schema_integrity"] = current_pin
-            manifest_file.write_text(
-                _yaml.dump(manifest_raw, default_flow_style=False, sort_keys=False),
-                encoding="utf-8",
-            )
+            manifest_raw.setdefault("subject", {})["tool_schema_integrity"] = current_pin
+            _save()
             click.echo(f"pinned: {current_pin}")
         else:
             click.echo(f"current hash: {current_pin}")
@@ -317,7 +422,7 @@ def verify(tools_json: Path, manifest_file: Path, accept: bool) -> None:
 
     result = detect_drift(tools, stored_pin)
     if not result.drifted:
-        click.echo(f"ok: no drift — {manifest_file.name} pin matches current tools/list")
+        click.echo(f"ok: no drift ({manifest_file.name} pin matches current tools/list)")
         click.echo(f"  pin: {stored_pin}")
         return
 
@@ -325,19 +430,21 @@ def verify(tools_json: Path, manifest_file: Path, accept: bool) -> None:
     click.echo(f"  stored:  {stored_pin}", err=True)
     click.echo(f"  current: {current_pin}", err=True)
     if accept:
-        manifest_raw["tool_schema_integrity"] = current_pin
-        manifest_file.write_text(
-            _yaml.dump(manifest_raw, default_flow_style=False, sort_keys=False),
-            encoding="utf-8",
-        )
+        manifest_raw.setdefault("subject", {})["tool_schema_integrity"] = current_pin
+        _save()
         click.echo(f"accepted: pin updated to {current_pin}")
+        click.echo(
+            f"bawbel-gate: {manifest_file.name}: accepted drift; pin changed from "
+            f"{stored_pin} to {current_pin}",
+            err=True,
+        )
     else:
         click.echo("run with --accept to update the pin after reviewing the diff", err=True)
         sys.exit(1)
 
 
 # ---------------------------------------------------------------------------
-# harden — merge AVE mitigation stanza into a manifest
+# harden - merge AVE mitigation stanza into a manifest
 # ---------------------------------------------------------------------------
 
 @main.command("harden")
@@ -386,7 +493,7 @@ def harden(
 
 
 # ---------------------------------------------------------------------------
-# posture — agent-risk-posture report (see DESIGN.md 8.5, M5)
+# posture - agent-risk-posture report (see DESIGN.md 8.5, M5)
 # ---------------------------------------------------------------------------
 
 @main.command("posture")
@@ -415,7 +522,7 @@ def posture(audit_log: Path, as_json: bool) -> None:
 
 
 # ---------------------------------------------------------------------------
-# enroll — gate-side hub enrollment (see DESIGN.md 14.3, M7)
+# enroll - gate-side hub enrollment (see DESIGN.md 14.3, M7)
 # ---------------------------------------------------------------------------
 
 @main.command("enroll")
@@ -447,7 +554,7 @@ def enroll(hub_url: str, token: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# hub subgroup — bawbel-hub server commands (see DESIGN.md 14, M7)
+# hub subgroup - bawbel-hub server commands (see DESIGN.md 14, M7)
 # ---------------------------------------------------------------------------
 
 @main.group("hub")
@@ -469,7 +576,19 @@ def hub_group() -> None:
     "--host", default=HUB_DEFAULT_HOST, show_default=True,
     envvar="BAWBEL_HUB_HOST", help="Host to bind. Env: BAWBEL_HUB_HOST.",
 )
-def hub_serve(db: Path, port: int, host: str) -> None:
+@click.option(
+    "--max-body-bytes", default=HUB_MAX_BODY_BYTES, show_default=True,
+    type=click.IntRange(min=1), envvar="BAWBEL_HUB_MAX_BODY_BYTES",
+    help="Largest request body the hub reads, in bytes. Env: BAWBEL_HUB_MAX_BODY_BYTES.",
+)
+@click.option(
+    "--request-timeout", "request_timeout_s", default=HUB_REQUEST_TIMEOUT_S, show_default=True,
+    type=click.FloatRange(min=0, min_open=True), envvar="BAWBEL_HUB_REQUEST_TIMEOUT_S",
+    help="Seconds a client may take to send a request body. Env: BAWBEL_HUB_REQUEST_TIMEOUT_S.",
+)
+def hub_serve(
+    db: Path, port: int, host: str, max_body_bytes: int, request_timeout_s: float
+) -> None:
     """Start the bawbel-hub ingest + fleet console server. See DESIGN.md 14."""
     from bawbel_gate.hub.store import FleetStore
     from bawbel_gate.hub.enroll import EnrollmentRegistry
@@ -477,7 +596,10 @@ def hub_serve(db: Path, port: int, host: str) -> None:
 
     store = FleetStore(str(db))
     enroll_reg = EnrollmentRegistry(str(db) if str(db) != ":memory:" else ":memory:")
-    server = HubServer(store=store, enroll=enroll_reg, host=host, port=port)
+    server = HubServer(
+        store=store, enroll=enroll_reg, host=host, port=port,
+        max_body_bytes=max_body_bytes, request_timeout_s=request_timeout_s,
+    )
     server.start_background()
     click.echo(f"hub: listening on http://{host}:{server.port}")
     click.echo(f"  admin token: {server.admin_token}")

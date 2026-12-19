@@ -148,7 +148,7 @@ def apply_harden(
         return HardenResult(
             ave_id=ave_id,
             manifest_path=None,
-            diff="(no manifest specified — stanza loaded but not applied)",
+            diff="(no manifest specified: stanza loaded but not applied)",
             review_status=review_status,
             applied=False,
         )

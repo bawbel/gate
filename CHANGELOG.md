@@ -6,28 +6,20 @@ All notable changes to this project are documented here. Format follows
 
 0.1.0 is the first release. The M0-M7 build (project scaffold through policy
 engine, integrity pinning, operations layer, embedded console, and bawbel-hub)
-is documented as milestones in README's "What is built" table rather than
+is described in docs/IMPLEMENTATION_STATUS.md rather than
 itemized here; this file picks up from that baseline.
 
 ## [Unreleased]
 
-### Added
-
-- `bawbel-gate lint` prints a `W-UNENFORCED` warning for each `subject.binary_integrity`
-  and each `integrity_watch` entry of kind `binary` or `remote_resource`. The schema
-  accepts them and the gate does not enforce them (DESIGN.md 2.2, #42). A warning does not
-  change the exit code.
-### Fixed
-
-- The gate completes the MCP handshake with each upstream server (#27). `initialize`
-  carries `protocolVersion`, `capabilities` and `clientInfo`, and
-  `notifications/initialized` follows the response. A server that answers `initialize`
-  with an error is suspended: its tools are not listed and calls to it are denied. A
-  server built on the official MCP Python SDK now lists its tools through the gate
-  (tested with mcp 1.30.0 and 2.3.0).
-
 ### Changed
 
+- CI runs macOS and Windows on every push to `develop` and `main`, and on a pull request only with the label
+  `full-matrix` (#333).
+- Windows (Python 3.12) is supported: its CI job passed on every run for two weeks (two runs were
+  cancelled by a newer push), and a failure there now fails the workflow.
+- The README installs `bawbel-gate` with `pipx`, then `uv tool`, then `pip` inside a virtualenv, because `pip install`
+  stops with `externally-managed-environment` on a Python that the operating system manages. It says that the MCP client needs
+  `bawbel-gate` on its `PATH`, and that the gate does not sandbox the servers it starts.
 - **Behaviour change:** an upstream server no longer inherits the gate's environment (#231).
   It starts with a short baseline plus the names its manifest lists under the new
   `environment.allow`, and a listed name that is not set in the gate's environment is named
@@ -36,25 +28,97 @@ itemized here; this file picks up from that baseline.
   `[GITHUB_TOKEN]`. Until then the upstream starts without them and may fail its handshake,
   which suspends it. `spawn_server` now requires an `env` argument.
 
-## [0.1.1] - 2026-10-12
+### Fixed
 
-README and metadata fixes for the PyPI project page. No code changes.
+- A `CALL_DECIDED` record, and the decision span, carry the taint the decision was made against
+  (#242). `taint` used to be read after the call was forwarded, which had already added the called
+  server's provenance class, so a first allowed call to a `tool.response.files` server was decided
+  against an empty set and recorded with `["tool.response.files"]`. A record written by this
+  version can therefore differ from one written before it for the same call. `audit verify` is
+  unaffected: it checks the links and not the content.
+
+## [0.2.0rc1] - 2026-12-17
+
+0.1.1 was prepared but never tagged or published; its changes first ship here.
 
 ### Added
 
+- `bawbel-gate lint` prints a `W-UNENFORCED` warning for each `subject.binary_integrity`
+  and each `integrity_watch` entry of kind `binary` or `remote_resource`. The schema
+  accepts them and the gate does not enforce them (DESIGN.md 2.2, #42). A warning does not
+  change the exit code.
 - `Changelog` project URL in package metadata.
 - `docs/ACS_CONFORMANCE.md`, `docs/ACS_GATE_MAPPING.md`, and
   `docs/THREAT_MODEL.md` (#45).
 
+### Changed
+
+- Learning mode keeps no argument text (#291). For each argument it records the path, the type, a
+  length bucket and a character class. A name below the top level is recorded as `*`, and a
+  top-level name that is not an identifier as `<key>`. `learn report` and `learn synthesize` copy
+  no text from an observations file, including a file written by an earlier version, and `learn
+  synthesize` writes a placeholder `pattern` and a comment for each string argument. `serve
+  --learn --keep-argument-values` keeps the first 32 characters of each string value in the
+  observations file: it prints a warning, opens the file without following a symbolic link, sets
+  mode 0600 on POSIX systems and writes a header record, and the report and the draft manifest
+  still copy no text. Earlier versions kept the first 32 characters of every argument value in
+  clear text in `learn.observations.jsonl`, in the directory the gate was started from, and wrote
+  the common prefix of the values into the `pattern:` lines of drafts. That file is not changed by
+  this version: `serve --learn`, `learn report` and `learn synthesize` warn when they find
+  argument text in it, name the file by its exact path and the command that deletes it, and do not
+  delete or rewrite it. Run that command, and check the `pattern:` lines of drafts that `learn
+  synthesize` wrote.
+
 ### Fixed
 
+- `serve --console` and `hub serve` no longer wait for a reverse DNS lookup of the bind address
+  at startup (#331).
+- **Behaviour change:** `approval.channel: webhook` and `slack` are refused at config load, and
+  `serve` stops with `bawbel-gate: config error: approval.channel 'slack' is not implemented;
+  'terminal' is the only channel available` and exit 1 (#239). They used to load with no error and
+  no warning, and nothing read them, so approvals were handled as if `terminal` had been set. The
+  names stay in the DESIGN.md enum and the manifest schema, so they remain reserved. A non-null
+  `webhook_url` with the terminal channel still loads and now writes a warning to stderr that never
+  contains the URL. Migration: set `channel: terminal`, or drop the `approval.channel` key, in each
+  `gate.yaml` that names `webhook` or `slack`.
+- **Behaviour change:** a capability manifest whose `approval.channel` is `webhook` or `slack` is
+  refused when the gate loads it (#306). `serve` and `serve --learn` write one stderr line that
+  names `approval.channel` and exit 1, and `lint` prints `W-UNENFORCED approval.channel` and keeps
+  its exit code. They used to load the manifest with no message, and nothing read the member. A
+  manifest that does not load for any reason now gives that one line and exit 1 in both modes,
+  where it used to print a traceback. The message for an unknown approval channel no longer offers
+  `webhook` and `slack`. Migration: set `channel: terminal`, or drop the `approval` member, in each
+  manifest that names `webhook` or `slack`.
+- The tool-schema pin is read from `subject.tool_schema_integrity`, where DESIGN.md 4.1 and the
+  manifest schema put it. A manifest that stores its pin there enforces it: a server whose
+  `tools/list` no longer matches is suspended at the start of the session. `verify --accept`
+  writes the pin under `subject`, moves a pin found at the top level under `subject`, and stores
+  the current hash when the top-level field is null; `verify` without `--accept` exits 1 for a pin
+  at the top level. `serve` writes the mode banner to stderr, and with `--console` the console URL
+  line stays on stdout (#28).
+- The gate completes the MCP handshake with each upstream server (#27). `initialize`
+  carries `protocolVersion`, `capabilities` and `clientInfo`, and
+  `notifications/initialized` follows the response. A server that answers `initialize`
+  with an error is suspended: its tools are not listed and calls to it are denied. A
+  server built on the official MCP Python SDK now lists its tools through the gate
+  (tested with mcp 1.30.0 and 2.3.0).
+- The Hub refuses what it cannot place (#219). A record without a `prev`, or with a `seq` or
+  `session` of the wrong type, gets 422 and is no longer stored. A record that rewrites a held
+  `(gate, session, seq)`, skips a `seq`, or does not link to the held chain gets 409 with a
+  `reason` and the `expected_seq`, and nothing from the batch is stored. A `SESSION_START` that
+  continues the chain of a held record of the same gate is accepted as a restart. A body over
+  `--max-body-bytes` (default 1 MiB) gets 413, a malformed `Content-Length` gets 400, and a
+  client that stalls is cut off after `--request-timeout` (default 10 s) without blocking other
+  clients. Migration: a gate that shipped a rewritten history, or a record the Hub stored
+  without a `prev`, now gets an error where it used to get 200. Rows already stored are not
+  changed.
 - README links, the console image, and in-page anchors were relative, so none
   of them resolved on the PyPI project page, which renders README.md. They are
   now absolute GitHub URLs, and the #27 and #28 references are links.
 - README statements the code does not back (#46): CEF/syslog export, alert
   events emitted without OTel, gate-side push to the hub, Postgres, hub
   quarantine and `gate.chain.gap`, the deny reasons table, and "feature-complete"
-  and "public API is stable" in Status (now "alpha (0.1.x)").
+  and "public API is stable" in Status.
 - SECURITY.md supported-versions table. README and docs/TESTING.md no longer
   hard-code a test count.
 - Removed the `sandboxing` package keyword: the gate is not a sandbox.
@@ -66,7 +130,7 @@ First release on PyPI: `pip install bawbel-gate`.
 ### Added
 
 - MCP multiplexer request loop (`mux/proxy.py`): `bawbel-gate serve` and
-  `serve --console` previously did nothing -- the enforce/learn loop was a
+  `serve --console` previously did nothing: the enforce/learn loop was a
   stub. Now spawns upstream servers, merges/namespaces `tools/list`, routes
   every `tools/call` through the policy engine, forwards on allow/approve,
   denies without touching upstream, and writes the hash-chained audit trail.
@@ -93,7 +157,7 @@ First release on PyPI: `pip install bawbel-gate`.
   server. Responses are now matched by `id`; upstream notifications are
   dropped and server-to-client requests refused with `-32601` (#21).
 - `bawbel-hub`'s `/v1/enroll` required the admin bearer token an unenrolled
-  gate doesn't have yet -- the single-use enrollment token is itself the
+  gate doesn't have yet: the single-use enrollment token is itself the
   credential (DESIGN.md 14.3). The documented enroll flow was unreachable.
 - `ConsoleServer` used a plain `http.server.HTTPServer` (one request at a
   time), so a single open `/v1/events` SSE connection starved every other
@@ -114,6 +178,6 @@ First release on PyPI: `pip install bawbel-gate`.
   ruleset: required signed commits, required PR review) hygiene that was
   previously either aspirational or entirely absent.
 
-[Unreleased]: https://github.com/bawbel/gate/compare/v0.1.1...HEAD
-[0.1.1]: https://github.com/bawbel/gate/compare/v0.1.0...v0.1.1
+[Unreleased]: https://github.com/bawbel/gate/compare/v0.2.0rc1...HEAD
+[0.2.0rc1]: https://github.com/bawbel/gate/compare/v0.1.0...v0.2.0rc1
 [0.1.0]: https://github.com/bawbel/gate/releases/tag/v0.1.0

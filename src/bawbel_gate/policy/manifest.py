@@ -15,6 +15,7 @@ from typing import Any
 import jsonschema
 import yaml
 
+from bawbel_gate._const import APPROVAL_CHANNELS_RESERVED
 from bawbel_gate._schemas import schema_capability_manifest
 from bawbel_gate._types import Effect
 
@@ -171,6 +172,11 @@ def _validate_semantics(raw: dict, path: Path) -> None:
     names = [g["name"] for g in tools if g["name"] != "*"]
     if len(names) != len(set(names)):
         raise ManifestError(f"{path}: duplicate exact grant names (F811 analog)")
+    channel = raw.get("approval", {}).get("channel")
+    if channel in APPROVAL_CHANNELS_RESERVED:
+        raise ManifestError(
+            f"{path}: approval.channel {channel!r} is not implemented; approvals use the terminal"
+        )
 
 
 def _build(raw: dict, server_name: str, raw_text: str) -> Manifest:
@@ -194,7 +200,7 @@ def _build(raw: dict, server_name: str, raw_text: str) -> Manifest:
         argument_guards=[_build_guard(g) for g in guards_raw],
         integrity_watch=[_build_watch(w) for w in watch_raw],
         manifest_sha256=sha,
-        tool_schema_integrity=raw.get("tool_schema_integrity"),
+        tool_schema_integrity=(raw.get("subject") or {}).get("tool_schema_integrity"),
         environment_allow=tuple(raw.get("environment", {}).get("allow", [])),
     )
 
