@@ -21,6 +21,15 @@ itemized here; this file picks up from that baseline.
   stops with `externally-managed-environment` on a Python that the operating system manages. It says that the MCP client needs
   `bawbel-gate` on its `PATH`, and that the gate does not sandbox the servers it starts.
 
+### Fixed
+
+- A `CALL_DECIDED` record, and the decision span, carry the taint the decision was made against
+  (#242). `taint` used to be read after the call was forwarded, which had already added the called
+  server's provenance class, so a first allowed call to a `tool.response.files` server was decided
+  against an empty set and recorded with `["tool.response.files"]`. A record written by this
+  version can therefore differ from one written before it for the same call. `audit verify` is
+  unaffected: it checks the links and not the content.
+
 ## [0.2.0rc1] - 2026-12-17
 
 0.1.1 was prepared but never tagged or published; its changes first ship here.
