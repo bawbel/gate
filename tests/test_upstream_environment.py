@@ -629,3 +629,36 @@ class TestAKnownValueAppearsNowhere:
         for text in outputs:
             assert MARKER not in text and OTHER_MARKER not in text
         assert "BAWBEL_TEST_MISSING" in served.stderr  # the unset name is named, as 3.4 says
+
+
+class TestTheRecordWithUpstreamEnvIsAnOrdinaryAuditRecord:
+    """8.6: the names go wherever the record goes. The member is inside the hash, so the chain
+    still verifies, and the Hub accepts the record as it accepts any other."""
+
+    def test_the_chain_verifies_and_the_hub_accepts_the_batch(self, tmp_path, monkeypatch):
+        from bawbel_gate.audit.writer import verify_chain
+        from bawbel_gate.hub.ingest import process_batch
+        from bawbel_gate.hub.store import FleetStore
+
+        monkeypatch.setenv("BAWBEL_TEST_DECLARED", MARKER)
+        _probe(tmp_path, DECLARED_MANIFEST)
+        log = tmp_path / "audit.jsonl"
+        assert verify_chain(log).ok
+        records = _records(tmp_path)
+        assert "upstream_env" in records[0]
+        store = FleetStore(":memory:")
+        result = process_batch("gate-a", records, store)
+        assert result.ok
+        assert store.record_count("gate-a", records[0]["session"]) == len(records)
+
+    def test_changing_the_member_after_the_fact_breaks_the_chain(self, tmp_path, monkeypatch):
+        from bawbel_gate.audit.writer import verify_chain
+
+        monkeypatch.setenv("BAWBEL_TEST_DECLARED", MARKER)
+        _probe(tmp_path, DECLARED_MANIFEST)
+        log = tmp_path / "audit.jsonl"
+        text = log.read_text(encoding="utf-8")
+        assert '"BAWBEL_TEST_DECLARED"' in text
+        log.write_text(text.replace('"BAWBEL_TEST_DECLARED"', '"BAWBEL_TEST_OTHER__"', 1),
+                       encoding="utf-8")
+        assert not verify_chain(log).ok
