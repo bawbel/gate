@@ -230,11 +230,21 @@ servers:
     allow: [GITHUB_TOKEN]
   ```
 
-  A name that is not set in the gate's environment is not passed, and the gate names it on
-  stderr. It never prints a value. There is no wildcard and no option to inherit everything.
+  A name that is not set in the gate's environment is not passed, and the gate writes one
+  stderr line for it that names the server and the variable. It never prints a value. The
+  manifest holds names and no value, there is no wildcard, and there is no option to inherit
+  everything. An `environment` member that is not an object whose only member is `allow`, a
+  list of variable names, is refused when the manifest loads: the message names the field,
+  `environment` or `environment.allow`, and the expected type, never the value, and `serve`
+  exits 1.
   **Upgrading from a version that passed the whole environment:** add `environment.allow` to
   each manifest. Until you do, the upstream starts without its credentials and may fail its
-  handshake, in which case the gate suspends it.
+  handshake, in which case the gate suspends it. When an upstream whose manifest has no
+  `environment` member fails its handshake, the gate writes one stderr line that says it
+  started with the baseline only and names `environment.allow`. There is no setting that
+  restores the old behaviour. The names each upstream was started with are written to the
+  `SESSION_START` record as `upstream_env`, and `bawbel-gate posture` reports them. No value
+  is written to the audit log, to stderr or to the posture report.
 
 ### 2. Point your MCP client at the gate
 
@@ -577,10 +587,10 @@ request that added this section.
   counts them from event types the gate does not write. A call that times out is a
   `CALL_DECIDED` record with the reason `approval_timeout`, which `posture` does not count. A
   denied or timed-out approval is recorded as a deny, so it is not counted as a trifecta trip.
-- Upstream servers inherit the gate's environment. A variable set for the gate is visible to
-  every upstream process, whether or not `gate.yaml` mentions it.
-- The gate does not sandbox the servers it starts: each runs as a child process with the gate's environment, files and
-  network.
+- An upstream server receives the baseline and the names its manifest lists under
+  `environment.allow`, and no other variable of the gate's environment (step 1).
+- The gate does not sandbox the servers it starts: each runs as a child process with the gate's files and
+  network. Only its environment is limited (step 1).
 - The gate governs tool calls. A server's startup code runs with the user's rights and is not
   sandboxed: scan and review a server before you add it to `gate.yaml`, or run it isolated.
 - Do not use `--console` under an MCP client: it writes the console URL line to stdout, the

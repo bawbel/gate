@@ -283,15 +283,25 @@ SECURITY EVENTS
   chain gaps         :    0
 
 Sessions tracked: 5
+
+UPSTREAM ENVIRONMENT (variable names only)
+  notes : HOME, PATH
+  outbox : HOME, PATH
+  web : HOME, PATH
 ```
 
 Shows a summary counted from the audit log. **Read the counters with care.** `posture` counts from the records the gate writes. It counts a
 trifecta trip only when the call was approved, so the trip in scene 6 shows as 0. It counts approval timeouts from an event the gate does not
 write, so the timeouts in scene 7 show as 0, and it never computes chain gaps, which is always 0. The gate writes 5 of its 11 event types.
 
-## Scene 10: what the upstream server inherits
+The last section lists, for each server, the names of the variables it was started with: the baseline names that are set, plus the names its
+manifest lists (scene 10). It never shows a value, and the names you see depend on what your shell sets.
 
-The upstream server is started with the gate's own environment. `env_probe_server.py` reports one variable, `TRY_IT_TOKEN`:
+## Scene 10: what the upstream server receives
+
+The environment an upstream server starts with is built by the gate. It is a short baseline (`PATH`, `HOME` and a few more) plus the names the
+server's manifest lists under `environment.allow`, and nothing else. `env_probe_server.py` reports one variable, `TRY_IT_TOKEN`. `env.cap.yaml` has
+no `environment` member, so the first run starts the server with the baseline only:
 
 ```bash try-it
 TRY_IT_TOKEN=abc123 bawbel-gate serve -c gate.env.yaml < env.jsonl 2>&1
@@ -299,39 +309,40 @@ TRY_IT_TOKEN=abc123 bawbel-gate serve -c gate.env.yaml < env.jsonl 2>&1
 
 ```text try-it-output
 bawbel-gate: enforcement mode active
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","serverInfo":{"name":"bawbel-gate","version":"0.1.0"},"capabilities":{"tools":{}}}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","serverInfo":{"name":"bawbel-gate","version":"0.2.0rc1"},"capabilities":{"tools":{}}}}
+{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"TRY_IT_TOKEN=None"}]}}
+bawbel-gate: session end -- chain head sha256:895199402752c29e1805bb3f7f7d9a72eb6ecce17e59418d801e92110f8d744e
+```
+
+The gate had the token and the server did not receive it. To pass it, name it in the manifest. `env-allow.cap.yaml` is the same manifest with
+`environment: {allow: [TRY_IT_TOKEN]}`, and `gate.env-allow.yaml` points at it:
+
+```bash try-it
+TRY_IT_TOKEN=abc123 bawbel-gate serve -c gate.env-allow.yaml < env.jsonl 2>&1
+```
+
+```text try-it-output
+bawbel-gate: enforcement mode active
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","serverInfo":{"name":"bawbel-gate","version":"0.2.0rc1"},"capabilities":{"tools":{}}}}
 {"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"TRY_IT_TOKEN=abc123"}]}}
-bawbel-gate: session end -- chain head sha256:2c9d707aee9697927afd17df21ed4ea62ab84352bfe4324d2285a2b2e2b8b53c
+bawbel-gate: session end -- chain head sha256:097090d50f5d94ccca76f08c5b068eb63764aa41b309687e5c8a8a6e7269b535
 ```
 
-The upstream saw the variable. The README's guidance (step 1) is to keep an upstream's credentials in the gate's own environment and nowhere
-else, so that a direct connection to the upstream fails. To limit what an upstream can see, start the gate with only what it needs:
+The manifest holds the name and never the value: the value comes from the gate's own environment. An `env:` key under a server in `gate.yaml`
+(`gate.env-key.yaml` has one) is not read, so the third run is the same as the first:
 
 ```bash try-it
-TRY_IT_TOKEN=abc123 env -i PATH="$PATH" bawbel-gate serve -c gate.env.yaml < env.jsonl 2>&1
+TRY_IT_TOKEN=abc123 bawbel-gate serve -c gate.env-key.yaml < env.jsonl 2>&1
 ```
 
 ```text try-it-output
 bawbel-gate: enforcement mode active
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","serverInfo":{"name":"bawbel-gate","version":"0.1.0"},"capabilities":{"tools":{}}}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","serverInfo":{"name":"bawbel-gate","version":"0.2.0rc1"},"capabilities":{"tools":{}}}}
 {"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"TRY_IT_TOKEN=None"}]}}
-bawbel-gate: session end -- chain head sha256:d12f8c7a9626df251fb44e9f2569e3e848e871ab8c2f45d61e9a0bab4381ef55
+bawbel-gate: session end -- chain head sha256:c01ef612b28f0279631b9bed7b1a57a8110ba20ac95f936dc4c940384a0a7b50
 ```
 
-The gate has no setting for this in this version. An `env:` key under a server in `gate.yaml` (`gate.env-key.yaml` has one) is not read:
-
-```bash try-it
-TRY_IT_TOKEN=abc123 env -i PATH="$PATH" bawbel-gate serve -c gate.env-key.yaml < env.jsonl 2>&1
-```
-
-```text try-it-output
-bawbel-gate: enforcement mode active
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","serverInfo":{"name":"bawbel-gate","version":"0.1.0"},"capabilities":{"tools":{}}}}
-{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"TRY_IT_TOKEN=None"}]}}
-bawbel-gate: session end -- chain head sha256:226d7f3247dbbbb8944656e952e6519e025c9ce11091b151c58eec904ff0cd5a
-```
-
-Shows the inherited environment and one way to narrow it from the shell.
+Shows what an upstream server receives, and the manifest member that passes a variable to it.
 
 ## Scene 11: the scanner beside the gate
 

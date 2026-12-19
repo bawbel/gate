@@ -1,6 +1,6 @@
-"""GATE-30: an upstream server starts with an explicit environment, not the gate's whole one.
+"""Issue #231: an upstream server starts with an explicit environment, not the gate's whole one.
 
-See DESIGN.md 3.4 and 4.2 (the draft in #232). The environment an upstream process starts
+See DESIGN.md 3.4 and 4.2 (merged in #232). The environment an upstream process starts
 with is a short baseline plus each name in the manifest's `environment.allow` that is set in
 the gate's own environment. Nothing else is passed. These tests were committed failing,
 before the implementation.
@@ -31,7 +31,7 @@ PROBE_SERVER = FIXTURES / "env_probe_server.py"
 NONE_MANIFEST = FIXTURES / "env_probe_none.cap.yaml"
 DECLARED_MANIFEST = FIXTURES / "env_probe_declared.cap.yaml"
 
-try:  # the module is new in GATE-30
+try:  # the module is new in #231
     from bawbel_gate._const import UPSTREAM_ENV_BASELINE_POSIX, UPSTREAM_ENV_BASELINE_WINDOWS
     from bawbel_gate.mux.environment import build_upstream_env
 except ImportError:  # pragma: no cover - before the implementation, so tests fail as "not built"
@@ -41,7 +41,7 @@ except ImportError:  # pragma: no cover - before the implementation, so tests fa
     def build_upstream_env(*args, **kwargs):  # type: ignore[no-redef]
         raise NotImplementedError("bawbel_gate.mux.environment is not built yet")
 
-try:  # added after the first draft of GATE-30, to match DESIGN.md 8.6
+try:  # added after the first draft of #231, to match DESIGN.md 8.6
     from bawbel_gate.mux.environment import names_passed
 except ImportError:  # pragma: no cover - the tests below fail as "not built"
 

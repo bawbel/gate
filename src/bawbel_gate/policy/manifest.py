@@ -120,6 +120,9 @@ class Manifest:
     tool_schema_integrity: str | None = None
     # Names of the environment variables the gate passes to this server (DESIGN.md 3.4).
     environment_allow: tuple[str, ...] = ()
+    # Whether the manifest has an `environment` member at all, `allow: []` included. DESIGN.md
+    # 3.4 point 8: a manifest without one gets a stderr line when its server fails the handshake.
+    environment_declared: bool = False
 
     def match_grant(self, tool: str) -> ToolGrant | None:
         """Exact name match beats wildcard; two exact matches = validation error."""
@@ -163,8 +166,28 @@ def _validate_schema(raw: dict, path: Path) -> None:
         jsonschema.Draft202012Validator(schema).iter_errors(raw), key=lambda e: str(e.path)
     )
     if errors:
-        msgs = "; ".join(f"{e.json_path}: {e.message}" for e in errors[:3])
-        raise ManifestError(f"{path}: schema validation failed: {msgs}")
+        messages: list[str] = []
+        for error in errors:
+            message = _schema_error_message(error)
+            if message not in messages:
+                messages.append(message)
+        raise ManifestError(f"{path}: schema validation failed: {'; '.join(messages[:3])}")
+
+
+# DESIGN.md 3.4 point 2: an error in the `environment` member names the field and the expected
+# type, and nothing from the manifest. The validator's own message repeats the offending value,
+# and a value written as `NAME=value` or as a mapping is exactly what must not be printed.
+_ENVIRONMENT_ERROR = "environment: expected an object whose only member is allow"
+_ENVIRONMENT_ALLOW_ERROR = "environment.allow: expected a list of unique variable names"
+
+
+def _schema_error_message(error: jsonschema.ValidationError) -> str:
+    path = list(error.absolute_path)
+    if path[:2] == ["environment", "allow"]:
+        return _ENVIRONMENT_ALLOW_ERROR
+    if path[:1] == ["environment"]:
+        return _ENVIRONMENT_ERROR
+    return f"{error.json_path}: {error.message}"
 
 
 def _validate_semantics(raw: dict, path: Path) -> None:
@@ -202,6 +225,7 @@ def _build(raw: dict, server_name: str, raw_text: str) -> Manifest:
         manifest_sha256=sha,
         tool_schema_integrity=(raw.get("subject") or {}).get("tool_schema_integrity"),
         environment_allow=tuple(raw.get("environment", {}).get("allow", [])),
+        environment_declared="environment" in raw,
     )
 
 

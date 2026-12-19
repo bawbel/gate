@@ -19,6 +19,9 @@ class SessionState:
 
     session_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     manifest_hashes: dict[str, str] = field(default_factory=dict)
+    # server name -> the names of the variables passed to that upstream (DESIGN.md 3.4, 8.6).
+    # Names only, never a value.
+    upstream_env: dict[str, list[str]] = field(default_factory=dict)
     tainted_by: set[ProvenanceClass] = field(default_factory=set)
     private_touched: bool = False
     untrusted_seen: bool = False
@@ -50,6 +53,7 @@ class SessionState:
         copy = SessionState(
             session_id=self.session_id,
             manifest_hashes=dict(self.manifest_hashes),
+            upstream_env={k: list(v) for k, v in self.upstream_env.items()},
             tainted_by=set(self.tainted_by) | extra,
             private_touched=self.private_touched,
             untrusted_seen=self.untrusted_seen,

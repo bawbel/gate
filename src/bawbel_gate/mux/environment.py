@@ -55,3 +55,12 @@ def build_upstream_env(
         else:
             env[actual] = source[actual]
     return UpstreamEnv(env=env, missing=tuple(missing))
+
+
+def names_passed(env: Mapping[str, str]) -> list[str]:
+    """The names, and only the names, of the variables an upstream was started with.
+
+    This is what `upstream_env` in a SESSION_START record holds (DESIGN.md 8.6): sorted by
+    Unicode code point, each name once, never a value.
+    """
+    return sorted(env)
