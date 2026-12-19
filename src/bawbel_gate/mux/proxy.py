@@ -55,6 +55,7 @@ from bawbel_gate.learn.recorder import LearnRecorder
 from bawbel_gate.mux.config import GateConfig
 from bawbel_gate.mux.namespace import from_namespaced, to_namespaced
 from bawbel_gate.mux.session import SessionState
+from bawbel_gate.mux.environment import build_upstream_env, names_passed
 from bawbel_gate.mux.transport import read_messages, spawn_server, warn, write_message
 from bawbel_gate.ops.otel import emit_alert_event, record_decision_span
 from bawbel_gate.policy.approval import request_approval
@@ -137,7 +138,16 @@ def _bootstrap(cfg: GateConfig, console_state: ConsoleState | None, *, enforce: 
         manifests[server_cfg.name] = manifest
         session.manifest_hashes[server_cfg.name] = manifest.manifest_sha256
 
-        proc = spawn_server(server_cfg.command, server_cfg.args)
+        upstream_env = build_upstream_env(manifest.environment_allow)
+        for name in upstream_env.missing:
+            # One line for each name, naming the server and the variable and never a value
+            # (DESIGN.md 3.4 point 3).
+            warn(
+                f"upstream {server_cfg.name}: declared environment variable {name} is not set "
+                f"in the gate's environment, so it was not passed"
+            )
+        proc = spawn_server(server_cfg.command, server_cfg.args, upstream_env.env)
+        session.upstream_env[server_cfg.name] = names_passed(upstream_env.env)
         procs[server_cfg.name] = proc
         call_ids[server_cfg.name] = itertools.count(3)
 
@@ -156,6 +166,14 @@ def _bootstrap(cfg: GateConfig, console_state: ConsoleState | None, *, enforce: 
             # so none of its tools are listed and tools/call to it is denied, not forwarded.
             session.suspend_server(server_cfg.name)
             warn(f"upstream {server_cfg.name}: initialize failed, server suspended")
+            if not manifest.environment_declared:
+                # DESIGN.md 3.4 point 8: there is no migration aid, only this line. It names
+                # the field and no value.
+                warn(
+                    f"upstream {server_cfg.name}: started with the baseline only, because its "
+                    f"manifest has no environment member; list the variables it needs in "
+                    f"environment.allow"
+                )
 
         if console_state is not None:
             console_state.manifests[server_cfg.name] = manifest
@@ -180,6 +198,7 @@ def _bootstrap(cfg: GateConfig, console_state: ConsoleState | None, *, enforce: 
         "session": session.session_id,
         "event": EVENT_SESSION_START,
         "manifest_hashes": dict(session.manifest_hashes),
+        "upstream_env": {name: list(names) for name, names in session.upstream_env.items()},
     })
 
     return _ProxyContext(

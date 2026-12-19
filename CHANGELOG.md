@@ -20,6 +20,25 @@ itemized here; this file picks up from that baseline.
 - The README installs `bawbel-gate` with `pipx`, then `uv tool`, then `pip` inside a virtualenv, because `pip install`
   stops with `externally-managed-environment` on a Python that the operating system manages. It says that the MCP client needs
   `bawbel-gate` on its `PATH`, and that the gate does not sandbox the servers it starts.
+- **Behaviour change:** an upstream server no longer inherits the gate's environment (#231).
+  It starts with a short baseline plus the names its manifest lists under the new
+  `environment.allow`, and nothing else. The baseline is `PATH`, `HOME`, `LANG`, `LC_ALL` and
+  `TMPDIR` on POSIX, and `PATH`, `PATHEXT`, `SYSTEMROOT`, `COMSPEC`, `TEMP` and `TMP` on
+  Windows. The manifest holds names and no value, and there is no wildcard and no option to
+  inherit everything. A declared name that is not set in the gate's environment is not passed,
+  and the gate writes one stderr line for it that names the server and the variable. An
+  `environment` member that is not an object whose only member is `allow`, a list of unique
+  names (a mapping `{NAME: value}` and `NAME=value` included), is refused when the manifest
+  loads: `serve` writes one stderr line that names the field, `environment` or
+  `environment.allow`, and the expected type, never the value, and exits 1. `SESSION_START` records gain `upstream_env`, which maps each
+  server to the sorted names passed to it, baseline included and no value, and `bawbel-gate
+  posture` reports those names from the audit log. `spawn_server` now requires an `env`
+  argument. Migration: add `environment.allow` to each manifest with the variables that
+  upstream needs, for example `[GITHUB_TOKEN]`. Until then the upstream starts without them
+  and may fail its handshake, which suspends it. When an upstream whose manifest has no
+  `environment` member fails its handshake, the gate writes one stderr line that says it
+  started with the baseline only and names `environment.allow`. There is no setting that
+  restores the old behaviour.
 
 ### Fixed
 

@@ -109,7 +109,7 @@ def test_the_known_limits_section_states_each_limit():
         "is not re-checked",
         "no `DRIFT_DETECTED` record",
         "`posture` shows 0",
-        "inherit the gate's environment",
+        "receives the baseline and the names its manifest lists",
         "Do not use `--console` under an MCP client",
     ):
         assert phrase in limits, f"the Known limits section does not say: {phrase}"
