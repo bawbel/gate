@@ -214,6 +214,80 @@ attacker-controllable content (T1, 2.1) and are not proxied in v1. A release tha
 proxies any content-bearing method passes its response through the provenance tagger
 before returning it.
 
+### 3.4 Upstream process environment
+
+**Implementation status: specified, not implemented.** Tracked in
+[#231](https://github.com/bawbel/gate/issues/231). This subsection is a behaviour change:
+until it is implemented an upstream server starts with the gate's whole environment. Points
+1, 4 and 5 were open and are settled by the maintainer's decision of 2026-12-18.
+
+The environment an upstream process starts with is built, not inherited. It is the baseline
+below plus each name in the manifest's `environment.allow` (4.2) that is set in the gate's own
+environment. Nothing else is passed. Credentials still live in the gate's environment (10,
+item 3), and each upstream receives only the ones its manifest names.
+
+1. **Baseline.** A short fixed list of variables that most programs need to start, kept in
+   one place in the code, each passed when it is set in the gate's environment. On POSIX:
+   `PATH`, `HOME`, `LANG`, `LC_ALL` and `TMPDIR`. On Windows: `PATH`, `PATHEXT`,
+   `SYSTEMROOT`, `COMSPEC`, `TEMP` and `TMP`. Both lists are to be proven by the
+   implementation PR on Linux, macOS and Windows CI with real stdio servers. That PR carries
+   the `full-matrix` label so that the macOS and Windows jobs run.
+2. **Declared names.** `environment.allow` is a list of variable names. A name matches
+   exactly on POSIX and without regard to case on Windows. The gate passes the value it has
+   and never invents one. An `allow` that is not a list of such names, the mapping form
+   `{NAME: value}` included, is a manifest error at load, and the gate exits 1. The message
+   names the field and the expected type only, and never a value. Other manifest load errors
+   are out of scope here and are left to a follow-up issue.
+3. **A declared name that is not set** in the gate's environment is not passed. The gate
+   writes one line to stderr that names the server and the variable, and never a value.
+4. **No wildcard, no inherit-all and no migration aid.** A manifest cannot ask for the
+   whole environment, and no gate option does. A switch that restores the old behaviour is
+   the old behaviour. Decided by the maintainer on 2026-12-18.
+5. **No literal values.** The manifest names variables and does not set them. It carries no
+   value, not even a non-secret one such as a log level. Decided by the maintainer on
+   2026-12-18.
+6. **Visibility.** Names are in the manifest and so are covered by `manifest_sha256` (4), and
+   a change shows in the audit chain. A value is never written to the audit log, stderr,
+   the console or the Hub. The names each upstream was started with are written to the
+   `SESSION_START` record as `upstream_env` (8.6), and `posture` reports them from the audit
+   log (8.5), names and no value.
+7. **Learning mode** builds the environment the same way.
+8. **Migration.** A deployment that relied on inheritance lists, in each manifest, the
+   variables that upstream needs. Until it does, the upstream starts without them. A server
+   that then fails its handshake is suspended (3.3). When the manifest of such a server has
+   no `environment` member, the gate also writes one line to stderr that names the server,
+   says that it started with the baseline only, and names the field `environment.allow`. The
+   line holds no value. A manifest that has an `environment` member, `allow` empty included,
+   gets no such line. The README and the CHANGELOG say so.
+
+This does not limit an upstream's network or file access, and it does not change what the
+gate does with arguments or results.
+
+What the implementation PR tests first. The first four are property tests committed before
+the code (CONTRIBUTING.md, "Property test before implementation"); the rest are ordinary
+tests. None is written here:
+
+- a variable that is neither in the baseline nor declared never reaches the child, for any
+  set of variables in the gate's environment;
+- a declared variable that is set reaches the child with the gate's value, and only that
+  child;
+- a declared variable that is not set is absent from the child and named on stderr, and no
+  value appears on stderr;
+- the manifest schema rejects an empty name, a name with `=`, a wildcard, and a duplicate;
+- a manifest whose `environment.allow` is a mapping `{NAME: value}` is refused at load with
+  exit 1, and the message names the field and the expected type and holds neither the value
+  nor the mapping;
+- an upstream whose manifest has no `environment` member and whose handshake fails causes
+  the stderr line of point 8, without a value; one whose manifest has an `environment`
+  member causes none;
+- a real stdio server starts under the baseline, and under the baseline plus a declared
+  name, on Linux, macOS and Windows CI (point 1);
+- the `SESSION_START` record carries `upstream_env` with, for each upstream, the sorted names
+  the gate passed to it, baseline included, and a marker value set in the gate's environment
+  for a declared name appears nowhere in the audit log;
+- `posture` given an audit log reports those names for each server and no value, and reads no
+  manifest.
+
 ## 4. Capability manifest
 
 One manifest per component. Authored in YAML, validated against the JSON Schema in 4.2.
@@ -341,6 +415,17 @@ integrity_watch:
     "integrity_watch": {
       "type": "array",
       "items": {"$ref": "#/$defs/integrityWatch"}
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allow": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"}
+        }
+      }
     },
     "approval": {
       "type": "object",
@@ -773,6 +858,15 @@ Alertable event classes, emitted as structured log events regardless of exporter
 | `gate.approval.timeout` | low | unattended agent hit a human gate |
 | `gate.chain.gap` | critical | audit log tamper indicator |
 
+**Posture and the upstream environment.** `bawbel-gate posture` reports, for each server,
+the variable names that server was started with (3.4): the names the gate actually passed,
+baseline included. It reads them from the audit log, from the `upstream_env` member of the
+`SESSION_START` record (8.6), and uses the last such record in the log. `posture` keeps
+`--audit-log` as its only input and reads no manifest. It reports names and never values. A
+log with no `upstream_env` has nothing to report here. **Implementation status: specified,
+not implemented.** Today `posture` takes an audit log and no manifest, and reports no
+environment.
+
 ### 8.6 Audit log
 
 Append-only JSONL. Each record:
@@ -816,6 +910,19 @@ The records the gate writes are of five event types: `SESSION_START` (with
 `manifest_hashes`), `CALL_DECIDED` (the example above), `DRIFT_DETECTED` (`server`,
 `stored_hash`, `current_hash`), `SESSION_CLEAR` (the `clear` command) and `SESSION_END`.
 The other event names in the events table of section 6 are not written.
+
+**`upstream_env` in `SESSION_START`.** Implementation status: specified, not implemented
+(3.4, tracked in [#231](https://github.com/bawbel/gate/issues/231)). `SESSION_START` gains
+the member `upstream_env`: an object from server name to the list of variable names the gate
+actually passed to that upstream, baseline included, each name once, sorted by Unicode code
+point. A name that was not set in the gate's environment, and so not passed, is not listed.
+The member holds names and never a value. The names go wherever the audit record goes: the
+local JSONL and, when the gate is enrolled, the Hub (13.2). A value goes nowhere. The member
+is inside `record minus hash` like every other member, so the hash covers it. A record
+written before this change has no `upstream_env`.
+
+GATE-90 ([#345](https://github.com/bawbel/gate/issues/345)) adds `gate_version` to the same
+`SESSION_START` record. The two members make one record change.
 
 ## 9. AVE records: schema 1.3.0
 
@@ -902,7 +1009,9 @@ Stated plainly; these go in public docs, not only here.
    `web.fetched` until human clear. Taint scoping (7.3) reduces but will not remove this.
 3. **The gate trusts the host's routing.** A host that calls upstream servers directly
    bypasses everything. Deployment guidance: upstream server credentials live only in
-   the gate's environment, so direct connection fails auth.
+   the gate's environment, so direct connection fails auth. Each upstream receives the
+   baseline and the names its manifest lists in `environment.allow` (3.4, specified, not
+   implemented), and nothing else.
 4. **Approval quality is human quality.** The gate makes the decision point explicit
    and informed; it cannot make it wise.
 5. **Covert channels below guard thresholds remain.** Byte caps and secret scanning
