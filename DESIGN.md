@@ -160,11 +160,14 @@ The model cannot call what it cannot see, and cannot see what the manifest denie
 
 ### 3.3 Request path
 
-Every `tools/call` from the host passes through the decision pipeline (Section 6.2).
-Every upstream response passes through the provenance tagger before returning to the host:
-the payload is hashed, the server's `provenance_class` is recorded into session state,
-taint flags update, and the audit record is appended. The response body itself is not
-modified in v1 (no inline provenance markers; the host would ignore them anyway).
+Every `tools/call` from the host passes through the decision pipeline (Section 6.2). The
+audit record of a call is written when the call is decided. For a call the gate will
+forward it is written before the call is sent to the upstream, and the call is not
+forwarded if the record cannot be written (8.6). Every upstream response then passes
+through the provenance tagger before returning to the host: the payload is hashed, the
+server's `provenance_class` is recorded into session state, and taint flags update. The
+response body itself is not modified in v1 (no inline provenance markers; the host would
+ignore them anyway).
 
 **MCP surface.** The gate implements three MCP methods. Everything else is rejected or
 dropped at the gate, never forwarded unexamined. Enforce and learning mode share this
@@ -700,6 +703,10 @@ RECEIVED ─▶ MANIFEST_RESOLVED ─▶ GUARDS_APPLIED ─▶ TAINT_APPLIED ─
                   RESPONSE_TAGGED ────────────────────────────────▶ audit record
 ```
 
+The last row shows where a call ends. It does not show when its record is written: for a call
+that is forwarded, the audit record is written after `ALLOWED`, or after the approval is
+granted, and before `EXECUTED` (8.6).
+
 Events, exhaustively:
 
 | Event | Source | Effect on state |
@@ -916,8 +923,7 @@ The record keeps the members of the `CALL_DECIDED` record above, and its `taint`
 the decision was made against. The Hub's counters and the posture tally keep working,
 because both read `CALL_DECIDED` (`hub/store.py`, `ops/posture.py`). A call the gate denies
 is recorded once, as now, and is not forwarded. An approval that is refused or times out is
-a denial. Where 3.3 lists the audit record after the response is tagged, this order applies
-to a forwarded call.
+a denial.
 
 What an `allow` record says changes from "forwarded" to "decided to forward and was about
 to". It does not say that the upstream received the call, ran it or succeeded, and the log
