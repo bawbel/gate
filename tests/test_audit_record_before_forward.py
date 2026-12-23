@@ -14,6 +14,8 @@ import contextlib
 import io
 import itertools
 import json
+import os
+import pathlib
 import sys
 import tempfile
 from dataclasses import dataclass, field
@@ -48,6 +50,8 @@ class Outcome:
     received: list[dict]
     stderr: str
     sessions: list = field(default_factory=list)
+    log_bytes: bytes = b""
+    appends: int = 0  # how many times the audit log was opened to append to it
 
     @property
     def decided(self) -> list[dict]:
@@ -56,6 +60,80 @@ class Outcome:
     @property
     def audit_lines(self) -> list[str]:
         return [line for line in self.stderr.splitlines() if "audit" in line.lower()]
+
+
+@dataclass
+class Fault:
+    """What goes wrong with one append to the audit log, as the operating system would do it."""
+
+    keep: int | None = None  # write this many bytes of the line, then raise
+    close: bool = False  # write the whole line, then raise when the file is closed
+    other: bytes = b""  # bytes that another writer appends at that moment
+    readonly: bool = False  # the file becomes read-only at that moment
+    fired: bool = False
+    left: bytes = b""  # what the file held once the fault had happened
+
+
+class _FaultyFile:
+    """Stands in for the file object of one append to the audit log."""
+
+    def __init__(self, path: Path, fault: Fault) -> None:
+        self._path, self._fault = path, fault
+        self._real = open(path, "ab")  # the builtin, which is not patched
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+        return False
+
+    def write(self, data):
+        raw = data.encode("utf-8") if isinstance(data, str) else bytes(data)
+        if self._fault.keep is not None:
+            self._real.write(raw[: self._fault.keep])
+            self._real.flush()
+            self._happen()
+            raise OSError(EXC_TEXT)
+        return self._real.write(raw)
+
+    def close(self):
+        self._real.close()
+        if self._fault.close and not self._fault.fired:
+            self._happen()
+            raise OSError(EXC_TEXT)
+
+    def _happen(self):
+        fault = self._fault
+        if fault.other:
+            with open(self._path, "ab") as other:
+                other.write(fault.other)
+        if fault.readonly:
+            os.chmod(self._path, 0o444)
+        fault.left = self._path.read_bytes()
+        fault.fired = True
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+
+@contextlib.contextmanager
+def _faulty_appends(log: Path, faults: dict[int, Fault]):
+    """The n-th append-mode open of `log` (SESSION_START is the first, number 0) gets a fault."""
+    real_open = pathlib.Path.open
+    opened: list[int] = []
+
+    def fake_open(self, mode="r", *args, **kwargs):
+        if self == log and "a" in mode:
+            number = len(opened)
+            opened.append(number)
+            fault = faults.get(number)
+            if fault is not None:
+                return _FaultyFile(self, fault)
+        return real_open(self, mode, *args, **kwargs)
+
+    with mock.patch.object(pathlib.Path, "open", fake_open):
+        yield opened
 
 
 @contextlib.contextmanager
@@ -96,7 +174,7 @@ def _messages(calls: list[tuple[str, dict]]) -> list[dict]:
 
 def _session(
     root: Path, calls: list[tuple[str, dict]], *, fail=(), mode: str = "enforce", answers="y",
-    error=OSError,
+    error=OSError, faults: dict[int, Fault] | None = None,
 ) -> Outcome:
     root.mkdir(parents=True, exist_ok=True)
     cfg = _cfg(root)
@@ -104,8 +182,9 @@ def _session(
     state = empty_console_state(cfg)
     # A real file, because spawn_server hands sys.stderr to the child, which needs a descriptor.
     stderr_path = root / "stderr.txt"
-    with _failing_writes(set(fail), error), stderr_path.open("w", encoding="utf-8") as stderr, \
-            contextlib.redirect_stderr(stderr):
+    with _failing_writes(set(fail), error), \
+            _faulty_appends(cfg.audit_log, faults or {}) as appends, \
+            stderr_path.open("w", encoding="utf-8") as stderr, contextlib.redirect_stderr(stderr):
         if mode == "enforce":
             out = run_enforce_session(
                 cfg, _messages(calls), console_state=state,
@@ -120,17 +199,27 @@ def _session(
             out = [json.loads(line) for line in host_out.getvalue().splitlines()]
     return Outcome(
         responses={r["id"]: r for r in out},
-        records=_read(root / "audit.jsonl"),
+        records=_read(root / "audit.jsonl", lenient=True),
         received=_read(root / "received.jsonl"),
         stderr=stderr_path.read_text(encoding="utf-8"),
         sessions=list(state.sessions.values()),
+        log_bytes=(root / "audit.jsonl").read_bytes(),
+        appends=len(appends),
     )
 
 
-def _read(path: Path) -> list[dict]:
+def _read(path: Path, *, lenient: bool = False) -> list[dict]:
+    """The JSON lines of a file. `lenient` skips a line that is not JSON, as a damaged log has."""
     if not path.exists():
         return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    found = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            found.append(json.loads(line))
+        except ValueError:
+            if not lenient:
+                raise
+    return found
 
 
 def _reason(response: dict) -> str:
