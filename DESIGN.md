@@ -935,6 +935,16 @@ holds no record of the outcome.
    the denial with its own reason, which is not changed to `audit_unavailable`, because the
    call was not going to be forwarded. Nothing is forwarded, and the gate writes one line to
    stderr. The denial is not itself recorded.
+4. **A failed write leaves only complete records.** A write can fail after some of its bytes
+   are in the file, and the file can report an error on close after the whole line was
+   written. In both cases the record is not written, and the failed write does not use a
+   `seq`. Before anything else is appended, the gate removes the bytes that write added, so
+   the file holds only complete records. It removes them only if the size of the file shows
+   that nothing else was written to it since the write began. If it cannot remove them, or
+   cannot confirm that what it removed was its own, the gate writes no further record until
+   it is restarted. Every later call it would forward is then denied with
+   `audit_unavailable`, every later denial stands with its own reason, and each writes one
+   line to stderr. A call is forwarded only when its whole record is in the file.
 
 Later work, out of scope here and not decided by this paragraph:
 
@@ -948,6 +958,9 @@ Later work, out of scope here and not decided by this paragraph:
 - **Approval events.** `APPROVAL_GRANTED`, `APPROVAL_DENIED` and `APPROVAL_TIMEOUT` are
   defined and not written, so the time spent waiting for a person is inside the interval
   between the request and the record.
+- **A partial last line at start.** If the file the gate resumes ends without a newline,
+  for example after the gate was stopped in the middle of a write, what the gate does with
+  that line is not decided here.
 
 What the implementation PR tests first, as property tests committed before the code
 (CONTRIBUTING.md, "Property test before implementation"). None is written here:
@@ -962,6 +975,13 @@ What the implementation PR tests first, as property tests committed before the c
 - a denied call writes one record and is not forwarded;
 - if the writer raises for a denied call, the host gets that denial with its own reason, the
   upstream receives nothing, one line goes to stderr, and the log holds no record of it;
+- a write that fails after some of its bytes reached the file leaves only complete records,
+  the call is denied with `audit_unavailable`, and the next call is forwarded and recorded
+  with the next `seq`;
+- a write whose bytes cannot be removed makes every later call that would be forwarded a
+  denial with `audit_unavailable`, and the upstream receives nothing;
+- an error on close after the whole line was written is a failed write: the line is removed,
+  the call is denied, and `audit verify` accepts the file;
 - the Hub's counters and the posture tally for a replayed log are the same as before.
 
 Chain head is printed at `SESSION_END` and can be anchored externally (git note,
