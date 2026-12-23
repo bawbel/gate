@@ -14,7 +14,7 @@ configuration.
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/bawbel/gate/blob/main/LICENSE)
 [![PyPI](https://img.shields.io/pypi/v/bawbel-gate)](https://pypi.org/project/bawbel-gate/)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://github.com/bawbel/gate/blob/main/pyproject.toml)
-[![Status](https://img.shields.io/badge/status-pre--release%20(0.2.0rc1)-orange)](https://github.com/bawbel/gate#status-020rc1-pre-release)
+[![Status](https://img.shields.io/badge/status-pre--release%20(0.2.0rc2)-orange)](https://github.com/bawbel/gate#status-020rc2-pre-release)
 [![CI](https://github.com/bawbel/gate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/bawbel/gate/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/bawbel/gate/badge)](https://scorecard.dev/viewer/?uri=github.com/bawbel/gate)
 [![Security Policy](https://img.shields.io/badge/security-policy-blue)](https://github.com/bawbel/gate/blob/main/SECURITY.md)
@@ -23,10 +23,10 @@ configuration.
 
 ```bash
 pipx install bawbel-gate
-pipx install bawbel-gate==0.2.0rc1   # the 0.2.0rc1 release candidate
+pipx install bawbel-gate==0.2.0rc2   # the 0.2.0rc2 release candidate
 uv tool install bawbel-gate          # an alternative to pipx
 pip install bawbel-gate              # inside a virtualenv
-pip install --pre bawbel-gate        # the 0.2.0rc1 release candidate, inside a virtualenv
+pip install --pre bawbel-gate        # the 0.2.0rc2 release candidate, inside a virtualenv
 
 bawbel-gate serve --config gate.yaml --learn         # observe, enforce nothing
 bawbel-gate learn synthesize --out manifests/draft/  # draft manifests
@@ -41,7 +41,7 @@ what is not supported yet; [Commands](https://github.com/bawbel/gate#commands) l
 If you try it on your own setup, the [first-run report](https://github.com/bawbel/gate/issues/new?template=first-run-report.yml)
 form asks which step you reached and how long it took. Nothing is collected beyond what you type into it.
 
-## Status: 0.2.0rc1 (pre-release)
+## Status: 0.2.0rc2 (pre-release)
 
 > **This page describes unreleased code.** `environment.allow` is not in 0.2.0rc1 or 0.1.0.
 > Those versions pass the gate's whole environment to every upstream server, and refuse a
@@ -136,7 +136,7 @@ bawbel-gate --version
 `pip install` outside a virtualenv stops with `externally-managed-environment` (PEP 668) on a Python that is marked as
 externally managed, such as the system Python of Ubuntu 24.04.
 
-For the 0.2.0rc1 release candidate: `pipx install bawbel-gate==0.2.0rc1`, or `pip install --pre bawbel-gate` inside a
+For the 0.2.0rc2 release candidate: `pipx install bawbel-gate==0.2.0rc2`, or `pip install --pre bawbel-gate` inside a
 virtualenv.
 
 The MCP client config in step 2 starts `bawbel-gate` by name, so the client needs `bawbel-gate` on its `PATH`. pipx and
