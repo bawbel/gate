@@ -301,11 +301,15 @@ def _shutdown(ctx: _ProxyContext) -> None:
             proc.wait(timeout=2)
         if proc.poll() is None:
             proc.terminate()
-    head = ctx.writer.append({
-        "ts": _now_iso(),
-        "session": ctx.session.session_id,
-        "event": EVENT_SESSION_END,
-    })
+    try:
+        head = ctx.writer.append({
+            "ts": _now_iso(),
+            "session": ctx.session.session_id,
+            "event": EVENT_SESSION_END,
+        })
+    except Exception as exc:  # the writer may be stopped (DESIGN.md 8.6, point 4)
+        warn(f"the audit record of the session end could not be written ({type(exc).__name__})")
+        return
     sys.stderr.write(f"bawbel-gate: session end -- chain head {head}\n")
 
 

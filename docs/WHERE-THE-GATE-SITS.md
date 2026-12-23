@@ -8,7 +8,7 @@
 The gate is a proxy for MCP over standard input and output. The host talks to the gate, and the gate starts each upstream MCP server
 as a local process and talks to it the same way (DESIGN.md 1; `src/bawbel_gate/mux/transport.py:51-60`). It answers `initialize` and
 `tools/list`, and it decides every `tools/call`: allow, approve or deny, from the manifest, the arguments and the session's taint, and then
-it writes a record (`src/bawbel_gate/mux/proxy.py:316-333`). Any other request gets `-32601`. Upstream notifications are dropped, and
+it writes a record (`src/bawbel_gate/mux/proxy.py:320-337`). Any other request gets `-32601`. Upstream notifications are dropped, and
 `resources/read` and `prompts/get` are not proxied (DESIGN.md 3.3). One gate process holds one session (`mux/proxy.py:130`).
 
 ## What the gate does not see
