@@ -900,52 +900,45 @@ JCS, drop both hash fields, and concatenate the raw previous digest.
 `docs/adr/0001-audit-chain-construction.md` records the decision;
 `tests/test_audit_construction.py` pins the construction with golden values.
 
-**Order of the record and the forward. Draft, specified, not implemented.** Tracked in
-[#229](https://github.com/bawbel/gate/issues/229). Points marked **OPEN** list their
-options and choose none. This paragraph changes nothing in the record format, the hash
-chain or any other section.
+**Order of the record and the forward.** Implementation status: specified, not implemented.
+Tracked in [#229](https://github.com/bawbel/gate/issues/229). Decided by the maintainer. This
+paragraph adds no event and no member and does not touch the hash chain. It fixes when the
+`CALL_DECIDED` record of a call is written: today the gate forwards the call and then writes
+the record.
 
-For a call the gate will forward, that is an `allow`, or an `approve` that was approved,
-the gate writes an **intent record** before it sends the call to the upstream. The record
-carries the members of a `CALL_DECIDED` record above, and its `taint` is the session's
-taint at the moment of the decision. Three requirements:
+For a call the gate will forward, that is an `allow`, or an `approve` that was approved, the
+existing `CALL_DECIDED` record is written before the gate sends the call to the upstream.
+The record keeps the members of the `CALL_DECIDED` record above, and its `taint` is the taint
+the decision was made against. The Hub's counters and the posture tally keep working,
+because both read `CALL_DECIDED` (`hub/store.py`, `ops/posture.py`). A call the gate denies
+is recorded once, as now, and is not forwarded. An approval that is refused or times out is
+a denial. Where 3.3 lists the audit record after the response is tagged, this order applies
+to a forwarded call.
 
-1. **No record, no forward.** If the intent record cannot be written, the call is not
-   forwarded. It is denied with a reason code of its own, and the denial is reported to
-   the host like any other. OPEN: the reason code name, and whether the denial is itself
-   recorded when the same write has just failed.
-2. **What an intent record says.** That the gate decided to forward the call and was about
-   to. It does not say that the upstream received the call, ran it or succeeded. An intent
-   record with nothing after it means the outcome is unknown.
-3. **A denied call** is recorded once, as now, and is not forwarded. An approval that is
-   refused or times out is a denial.
+What an `allow` record says changes from "forwarded" to "decided to forward and was about
+to". It does not say that the upstream received the call, ran it or succeeded, and the log
+holds no record of the outcome.
 
-Options for the rest, none chosen:
+1. **No record, no forward.** If the write of the `CALL_DECIDED` record fails, the call is
+   not forwarded. The host gets a denial with the reason `audit_unavailable`, like any other
+   denial, and the gate writes one line to stderr. The denial is not itself recorded,
+   because the write has just failed. The rule applies to each call.
+2. **Learning mode follows the same rule.** No record, no forward. A call whose record
+   cannot be written is denied with `audit_unavailable`, although learning mode enforces
+   nothing else.
 
-- **A. Reorder only.** The existing `CALL_DECIDED` record is the intent record, written
-  before the forward. No new event and no new member. The Hub's counters and the posture
-  tally keep working, because both read `CALL_DECIDED` (`hub/store.py`, `ops/posture.py`).
-  The meaning of an `allow` record changes from "forwarded" to "decided to forward", and
-  its `taint` changes: it was read after the call's own provenance class had been added to
-  the session, and it would be read before.
-- **B. A, plus a record when the upstream answers.** A second record per forwarded call,
-  naming the intent record's `seq`, with an outcome class only (a result, a JSON-RPC
-  error, or no usable answer) and no payload. `RESPONSE_RECEIVED` is defined in `_const.py`
-  and not written anywhere. This doubles the records for a forwarded call and adds a
-  member, so it is a format change.
-- **C. Neither.** The order stays as it is, and the limit is documented.
+Later work, out of scope here and not decided by this paragraph:
 
-Also OPEN:
-
-- Whether learn mode follows. It records everything and enforces nothing, so "no record, no
-  forward" would turn a recording failure into a denial there.
-- Durability. The writer opens the file, appends one line and closes it, with no `fsync`.
-  A record that was appended survives the gate being stopped with `SIGKILL`, and may not
-  survive a power loss. Flushing to disk after each write is a separate option and is not
-  part of this draft.
-- The approval prompt itself is not recorded (`APPROVAL_GRANTED`, `APPROVAL_DENIED` and
-  `APPROVAL_TIMEOUT` are defined and not written), so the time spent waiting for a person
-  is inside the interval between the request and the intent record.
+- **Outcome records.** A second record for a forwarded call when the upstream answers, with
+  an outcome class only and no payload, naming the first record's `seq`. `RESPONSE_RECEIVED`
+  is defined in `_const.py` and not written anywhere. It adds a member and doubles the
+  records for a forwarded call, so it is a format change and needs its own design.
+- **Durability.** The writer opens the file, appends one line and closes it, with no
+  `fsync`. A record that was appended survives the gate being stopped with `SIGKILL`, and
+  may not survive a power loss. Flushing to disk after each write is a separate option.
+- **Approval events.** `APPROVAL_GRANTED`, `APPROVAL_DENIED` and `APPROVAL_TIMEOUT` are
+  defined and not written, so the time spent waiting for a person is inside the interval
+  between the request and the record.
 
 What the implementation PR tests first, as property tests committed before the code
 (CONTRIBUTING.md, "Property test before implementation"). None is written here:
@@ -953,9 +946,12 @@ What the implementation PR tests first, as property tests committed before the c
 - for every forwarded call, a record with that call's `args_sha256` is on disk before the
   upstream receives the call. The test uses an upstream that reads the audit file when the
   call arrives;
-- if the writer raises, the upstream receives nothing and the host gets a denial;
+- if the writer raises, the upstream receives nothing, the host gets a denial with the
+  reason `audit_unavailable`, one line goes to stderr, and the log holds no record of that
+  denial;
+- the same in learning mode;
 - a denied call writes one record and is not forwarded;
-- under option A, the Hub's counters are unchanged for a replayed log.
+- the Hub's counters and the posture tally for a replayed log are the same as before.
 
 Chain head is printed at `SESSION_END` and can be anchored externally (git note,
 Vault KV, or a transparency log later). `bawbel-gate audit verify <file>` replays the
