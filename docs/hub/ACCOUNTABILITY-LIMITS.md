@@ -9,6 +9,12 @@ Companion reports: [EVIDENCE-MODEL.md](./EVIDENCE-MODEL.md) (#208), [THREAT-MODE
 The wording of this file is "tamper-evident, with these limits" and "technical evidence that helps an
 investigation". It makes no claim about liability, responsibility, compliance or law.
 
+**Update, 2026-12-23.** Limit 1 was changed by [#229](https://github.com/bawbel/gate/issues/229). The
+gate now writes the `CALL_DECIDED` record of a call before it forwards the call, and does not forward a
+call whose record cannot be written (DESIGN.md 3.3 and 8.6). The rest of this report was written on
+2026-11-25 against `develop` `92ea9d3`. Where the code has changed, the text says what it did then, and
+an **Update** paragraph or a mark in a table says what it does now.
+
 Every claim carries a tag. **VERIFIED**: run on 2026-11-25, with the run named. **SOURCED**: read from
 the file named, at `develop` `92ea9d3`. **UNVERIFIED**: stated without either, and said so.
 
@@ -24,11 +30,11 @@ The sections below take the limits one at a time.
 
 ## Limit 1: a forwarded call can leave no record
 
-**What the code does.** SOURCED: in `mux/proxy.py` the proxy resolves the decision, forwards the call to
-the upstream with `_forward_and_tag`, and only then calls `_audit_call`. The writer opens the file,
-appends one line and closes it, with no `fsync` (`audit/writer.py`). DESIGN.md says records are durable
-before they are sent to the Hub (13.2, the cursor), and says nothing about the order of forwarding and
-recording.
+**What the code did.** SOURCED, at `92ea9d3`: in `mux/proxy.py` the proxy resolved the decision,
+forwarded the call to the upstream with `_forward_and_tag`, and only then called `_audit_call`. The
+writer opens the file, appends one line and closes it, with no `fsync` (`audit/writer.py`). DESIGN.md
+says records are durable before they are sent to the Hub (13.2, the cursor), and said nothing about the
+order of forwarding and recording.
 
 **What a run showed.** VERIFIED (experiment E1). A real `bawbel-gate serve` was given an upstream that
 blocks when it receives `tools/call`. One allowed call was sent. When the upstream had received it, the
@@ -42,14 +48,31 @@ a CALL_DECIDED record exists for the forwarded call: False
 a SESSION_END record exists: False
 ```
 
-**What follows.** A call the gate allowed and forwarded can have no record if the gate stops between
-the forward and the write. That covers an abrupt stop, and also a call that is still running upstream.
-A log that ends without `SESSION_END` shows that the session ended unusually, and shows nothing about
-what was forwarded. A reader cannot tell from the log whether a call was in flight.
+**What followed.** A call the gate allowed and forwarded could have no record if the gate stopped
+between the forward and the write. That covered an abrupt stop, and also a call that was still running
+upstream. A log that ended without `SESSION_END` showed that the session ended unusually, and showed
+nothing about what was forwarded. A reader could not tell from the log whether a call was in flight.
+
+**Update, 2026-12-23.** VERIFIED: the same experiment, run again on the branch of #229 (head `e74cbde`),
+with the same kind of upstream and the gate stopped with `SIGKILL` once the upstream had the call.
+
+```text
+before, develop 5451102:  records in the audit log: [(1, 'SESSION_START')]
+after, branch of #229:    records in the audit log: [(1, 'SESSION_START'), (2, 'CALL_DECIDED', 'allow', 'resolved')]
+```
+
+A call the gate allows now has its record on disk before the upstream receives it, so an abrupt stop
+between the forward and the answer no longer leaves a forwarded call without a record. A call whose
+record cannot be written is not forwarded and gets the reason `audit_unavailable`. A write that fails
+halfway is removed from the file, or the writer stops until the gate is restarted (DESIGN.md 8.6, points
+1 and 4). What stays: the record says the gate decided to forward the call and was about to, not that
+the upstream received it, and the log holds no record of the outcome. A log that ends without
+`SESSION_END` still shows nothing about whether a call that had a record was answered. The experiment's
+script is not in the repository.
 
 **Not run.** A stop with `SIGTERM`, a stop by the operating system, and a power loss. The write uses no
-`fsync`, so a record that was written may also be lost with the machine. The loss on power failure is
-SOURCED from the writer and was not run.
+`fsync` (still so on 2026-12-23: `grep -rn fsync src` finds nothing), so a record that was written may
+also be lost with the machine. The loss on power failure is SOURCED from the writer and was not run.
 
 ## Limit 2: nothing checks that `seq` is contiguous
 
@@ -82,17 +105,20 @@ already holds from a replay (#207, C3.2).
 ## Limit 4: the clock
 
 VERIFIED, five records: `ts` is UTC with milliseconds, set by the gate when it writes the record. No
-other clock backs it. Since the record is written after the call completes (Limit 1), `ts` marks the end
-of the call, and an approval wait is inside it (the evidence model, #208).
+other clock backs it. On 2026-11-25 the record was written after the call completed (Limit 1), so `ts`
+marked the end of the call, and an approval wait was inside it (the evidence model, #208). Since #229,
+for a call the gate forwards, `ts` marks the moment the gate decided to forward, after any approval
+wait and before the call is sent (SOURCED: `_audit_call` sets it when the record is written, and
+`_record_before_forward` runs before `_forward_and_tag`).
 
 ## What the gate can attest about an execution outcome
 
-SOURCED, `mux/proxy.py` and `_const.py`.
+SOURCED, `mux/proxy.py` and `_const.py`. Marked where #229 changed it.
 
 | Question | What the gate can say | What it cannot say |
 |---|---|---|
-| Was the call decided? | yes: the `CALL_DECIDED` record, when it was written (Limit 1) | |
-| Was it forwarded? | the record says `allow` or `approve` and no `deny`. That means the gate meant to forward it. There is no separate record at the moment of forwarding | that the forward happened, if the record is missing (Limit 1) |
+| Was the call decided? | yes: the `CALL_DECIDED` record, written when the call was decided (since #229, before any forward) | |
+| Was it forwarded? | the record says `allow` or `approve` and no `deny`. That means the gate decided to forward it and was about to. Since #229 the record is written before the call is sent, and a call whose record cannot be written is not sent | that the forward happened. The log holds no record of it |
 | Did the upstream receive and run it? | the gate reads the upstream's reply on the same pipe | what the upstream did. The reply is not recorded: `_audit_call` takes the decision and no response, and `RESPONSE_RECEIVED` is defined and never written |
 | Did it succeed? | nothing in the record | success or failure. An allowed call that the upstream refused is still `effect: allow` |
 | What did it change downstream? | nothing | the gate sees a call and a reply. It does not see a system's side effects |
@@ -119,8 +145,8 @@ construction needs an ADR.
 | | Option | Closes | Leaves | Cost |
 |---|---|---|---|---|
 | O1 | Check `seq` for gaps, in `audit verify` and in the Hub's ingest | a removal that is re-linked without renumbering (Limit 2) | a rewrite that renumbers. The rule must allow that `seq` continues across the sessions in one file (#159) | small. No format change |
-| O2 | A write-ahead record: the gate writes a record at the moment it decides to forward, before it forwards, and a second record when the upstream answers | a forwarded call with no record (Limit 1) | what the upstream did. Two records per call | a format change, and a doubled record count. Variants: A, both records. B, the first only. C, neither, and document Limit 1 |
-| O3 | Flush the record to disk after each write | a record lost on power failure after it was written | the order problem of Limit 1 | latency on every call |
+| O2 | A write-ahead record: the gate writes a record at the moment it decides to forward, before it forwards, and a second record when the upstream answers | a forwarded call with no record (Limit 1) | what the upstream did. Two records per call | a format change, and a doubled record count. Variants: A, both records. B, the first only. C, neither, and document Limit 1. **Status, 2026-12-23: the first record is done (#229, the existing `CALL_DECIDED` record, no new event). The second record is not done; DESIGN.md 8.6 lists it as later work.** |
+| O3 | Flush the record to disk after each write | a record lost on power failure after it was written | the order problem of Limit 1 (closed by #229) | latency on every call |
 | O4 | Authenticated sources: a per-gate credential and TLS in front of the Hub (#180) | records from something that is not the gate (Limit 3, in part) | a compromised gate, which holds its own credential | the credential model, which is drafted and not built |
 | O5 | A second clock: the Hub records its own receipt time for each batch, outside the record | a gate that backdates records it has already shipped | records not yet shipped, and any backdating before the first send | small, in the Hub only |
 | O6 | Signed checkpoints of the chain head, held outside the gate | removal of the last records, a consistent rewrite, and an empty file, after the checkpoint (the limits in the first section) | records written after the last checkpoint | key management. This is the subject of the integrity options report, which is not written yet, so this option is listed and not evaluated here |
@@ -145,14 +171,17 @@ arguments out of the log as now, or add `--store-args` as DESIGN.md 8.6 already 
 
 ## Decisions owed
 
-Open, none decided here: whether the gate writes a record at the moment it forwards a call (O2 and its
-variants), and whether `seq` gaps are checked (O1). The accountability work also depends on two open
+Open when this report was written, none decided here: whether the gate writes a record at the moment it
+forwards a call (O2 and its variants), and whether `seq` gaps are checked (O1). Since then #229 decided
+the first (DESIGN.md 8.6): the record is written before the forward, and the second record, `fsync` and
+the approval events are later work. Whether `seq` gaps are checked (O1) stays open in this report. The
+accountability work also depends on two open
 decisions listed in the evidence model: whether it stays inside the gate and the Hub, and whether the
 Hub keeps incident objects of its own.
 
 ## Not done
 
-- No fix, no code, no test, and no DESIGN.md change.
+- The report of 2026-11-25 made no fix, no code, no test, and no DESIGN.md change.
 - A stop with `SIGTERM`, a stop by the operating system and a power loss were not run.
 - The Hub's second clock (O5) and the checkpoints (O6) were not built or tried.
 - The report on signed checkpoints and witnesses is not written, so O6 is not evaluated.
@@ -164,4 +193,6 @@ Hub keeps incident objects of its own.
 - Experiment E1: `bawbel-gate serve` 0.1.1 with an upstream that blocks on `tools/call`, stopped with
   `SIGKILL`. Experiment E2: chains built with the gate's hash function, checked by `bawbel-gate audit verify` and by `process_batch`.
   Both run 2026-11-25 in a fresh virtualenv with an empty `HOME`. The scripts are not in the repository.
+- The update of 2026-12-23: experiment E1 run again on the branch of #229 at head `e74cbde`, and
+  DESIGN.md 3.3 and 8.6 as changed there.
 - The Hub threat model (#206, PR #207) and the evidence model (#208, PR #209).

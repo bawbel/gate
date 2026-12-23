@@ -73,6 +73,7 @@ REASON_APPROVAL_TIMEOUT = "approval_timeout"
 REASON_APPROVAL_DENIED = "approval_denied"
 REASON_DRIFT_SUSPENDED = "drift:suspended"
 REASON_PARSE_ERROR = "parse_error"
+REASON_AUDIT_UNAVAILABLE = "audit_unavailable"
 
 # --- AVE record identifiers ---
 AVE_ID_PATTERN = r"^AVE-\d{4}-\d{5}$"

@@ -40,9 +40,34 @@ itemized here; this file picks up from that baseline.
   `environment` member fails its handshake, the gate writes one stderr line that says it
   started with the baseline only and names `environment.allow`. There is no setting that
   restores the old behaviour.
+- **Behaviour change:** the `CALL_DECIDED` record of a call is written before the call is
+  forwarded, not after (#229, DESIGN.md 8.6). If the record cannot be written, whatever the
+  error, the call is not forwarded: the host gets a denial with the reason `audit_unavailable`,
+  and the gate writes one line to stderr that holds no argument and no error text. The denial
+  is not itself recorded and adds no taint. Learning mode follows the same rule. If the record
+  of a call the gate denies cannot be written, the denial stands with its own reason and the
+  gate writes one line to stderr. A record with the effect `allow` now says the gate decided to
+  forward the call. It does not say that the server received it or that it succeeded, and the
+  log holds no record of the outcome. A record written by this version can therefore exist for
+  a call that never reached the server. `audit verify`, the Hub's counters and `posture` are
+  unchanged: they read the same record.
 
 ### Fixed
 
+- A write to the audit log that fails halfway no longer leaves a partial line (#229, DESIGN.md 8.6).
+  The gate removes the bytes it added, if the size of the file shows they are the only ones added,
+  and a line that was fully written when the file reported an error on close is removed too. If the
+  bytes cannot be removed or cannot be confirmed as its own, the gate writes no further record until
+  it is restarted, and every call it would forward is denied with `audit_unavailable`. Before this,
+  the next record was glued to the partial line, a call was forwarded with no readable record, and
+  `audit verify` failed at that line. A session whose writer has stopped now ends with one stderr
+  line, not a traceback. A file that already ends in a partial line when the gate starts is not
+  repaired.
+- A write to the audit log that fails no longer uses up a `seq`. `AuditWriter.append` used to
+  raise the chain's `seq` before it wrote the line, so the next record that was written skipped
+  a number.
+- Learning mode answers `-32601` to a `tools/call` for a server that is not configured. It used
+  to raise `KeyError` and end the gate.
 - A `CALL_DECIDED` record, and the decision span, carry the taint the decision was made against
   (#242). `taint` used to be read after the call was forwarded, which had already added the called
   server's provenance class, so a first allowed call to a `tool.response.files` server was decided

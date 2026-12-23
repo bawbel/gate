@@ -58,9 +58,12 @@ run in this report.
 | `DRIFT_DETECTED` | `server`, `stored_hash`, `current_hash` | a tool schema digest differs from the stored one | source (`mux/proxy.py` `_check_drift`); not run here |
 | `SESSION_CLEAR` | `operator` | the constant string `cli`, not an identity | run |
 
-`CALL_DECIDED` has no request id, no rule id, no time of request, and no result. `ts` is written after
-the decision and any forwarding are done (SOURCED: `_audit_call` runs after `_forward_and_tag`), so it
-marks the end of the call, and an approval wait is inside it.
+`CALL_DECIDED` has no request id, no rule id, no time of request, and no result. `ts` is set when the
+record is written. On 2026-11-25 that was after the decision and any forwarding were done (SOURCED:
+`_audit_call` ran after `_forward_and_tag`), so it marked the end of the call, and an approval wait was
+inside it. Since #229, for a call the gate forwards the record is written before the call is sent
+(`_record_before_forward` runs before `_forward_and_tag`), so `ts` marks the decision, after any
+approval wait.
 
 **Defined and never written.** `_const.py` also names `TOOL_LIST`, `CALL_RECEIVED`,
 `RESPONSE_RECEIVED`, `APPROVAL_GRANTED`, `APPROVAL_DENIED` and `APPROVAL_TIMEOUT`. None is written at an
@@ -78,7 +81,7 @@ field or an event does not exist.
 | Q1 | Which agent called which tool? | the upstream and the tool: `server`, `tool` | none | which agent: no agent identity member exists. The gate reads no caller identity |
 | Q2 | Under which approved manifest was the call decided? | the manifest digest: `manifest_sha256` per call, `manifest_hashes` per session | the manifest's content, if the Hub kept manifests by digest. It keeps none | that the manifest was approved or reviewed: no record or manifest field says so |
 | Q3 | What was decided, and why? | `effect`, `reason`, `ave`, and the session's `taint` | none | which grant or rule matched: no rule id is written |
-| Q4 | Who approved it, and when? | that approval was needed and its outcome: `effect: approve`, or `deny` with `approval_denied` or `approval_timeout` | none | who approved. When it was asked: `ts` marks the end of the call. The cause of a refused approval is dropped from the record (#158) |
+| Q4 | Who approved it, and when? | that approval was needed and its outcome: `effect: approve`, or `deny` with `approval_denied` or `approval_timeout` | none | who approved. When it was asked: `ts` marks the decision, after the approval wait (since #229; before it, the end of the call). The cause of a refused approval is dropped from the record (#158) |
 | Q5 | What was denied? | every denied call: `effect: deny`, `reason`, `server`, `tool`, `session`, `ts` | the Hub counts denies per gate and holds the records | the arguments of a denied call: only `args_sha256` |
 | Q6 | When did scope change, and who changed it? | not in a single log | whether the digest changed: compare `manifest_hashes` between two sessions of one gate. The Hub holds the records, with no query to do it | when it changed, who changed it, and what it changed to: no event records a change. A tool schema change is `DRIFT_DETECTED`, with two digests only |
 | Q7 | Which human or service principal was it acting for? | none | none | no principal member exists. `SESSION_CLEAR` has `operator: cli`, a constant |

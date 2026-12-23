@@ -42,6 +42,7 @@ from bawbel_gate._const import (
     JSONRPC_METHOD_NOT_FOUND,
     MCP_PEER_NAME,
     MCP_META_PROTOCOL_VERSION, MCP_PROTOCOL_VERSION, MCP_STATELESS_PROTOCOL_VERSION,
+    REASON_AUDIT_UNAVAILABLE,
     REASON_DRIFT_SUSPENDED,
     REASON_NO_GRANT,
     TRIFECTA_PRIVATE_DATA,
@@ -300,11 +301,15 @@ def _shutdown(ctx: _ProxyContext) -> None:
             proc.wait(timeout=2)
         if proc.poll() is None:
             proc.terminate()
-    head = ctx.writer.append({
-        "ts": _now_iso(),
-        "session": ctx.session.session_id,
-        "event": EVENT_SESSION_END,
-    })
+    try:
+        head = ctx.writer.append({
+            "ts": _now_iso(),
+            "session": ctx.session.session_id,
+            "event": EVENT_SESSION_END,
+        })
+    except Exception as exc:  # the writer may be stopped (DESIGN.md 8.6, point 4)
+        warn(f"the audit record of the session end could not be written ({type(exc).__name__})")
+        return
     sys.stderr.write(f"bawbel-gate: session end -- chain head {head}\n")
 
 
@@ -343,13 +348,13 @@ def _handle_tools_call(
         server, bare_tool = from_namespaced(namespaced)
     except ValueError:
         decision = Decision(effect=EFFECT_DENY, reason=REASON_NO_GRANT)
-        _audit_call(ctx, "", namespaced, decision, args, None)
+        _record_denial(ctx, "", namespaced, decision, args, None)
         return decision.to_jsonrpc_error(request_id)
 
     manifest = ctx.manifests.get(server)
     if manifest is None or ctx.session.is_suspended(server):
         decision = Decision(effect=EFFECT_DENY, reason=REASON_DRIFT_SUSPENDED)
-        _audit_call(ctx, server, bare_tool, decision, args, manifest)
+        _record_denial(ctx, server, bare_tool, decision, args, manifest)
         return decision.to_jsonrpc_error(request_id)
 
     start = time.monotonic()
@@ -371,15 +376,26 @@ def _handle_tools_call(
     elif decision.effect == EFFECT_ALLOW:
         executed = True
 
+    final_decision = SimpleNamespace(effect=final_effect, reason=final_reason, ave=decision.ave)
     if executed:
-        response = _forward_and_tag(request_id, server, bare_tool, args, ctx)
+        # No record, no forward (DESIGN.md 8.6): the record is written first, and a call whose
+        # record cannot be written is denied here and never reaches the upstream.
+        if _record_before_forward(
+            ctx, server, bare_tool, final_decision, args, manifest, taint_at_decision,
+        ):
+            response = _forward_and_tag(request_id, server, bare_tool, args, ctx)
+        else:
+            final_decision = SimpleNamespace(
+                effect=EFFECT_DENY, reason=REASON_AUDIT_UNAVAILABLE, ave=[],
+            )
+            response = Decision(
+                effect=EFFECT_DENY, reason=REASON_AUDIT_UNAVAILABLE,
+            ).to_jsonrpc_error(request_id)
     else:
         response = Decision(
             effect=final_effect, reason=final_reason, ave=decision.ave,
         ).to_jsonrpc_error(request_id)
-
-    final_decision = SimpleNamespace(effect=final_effect, reason=final_reason, ave=decision.ave)
-    _audit_call(ctx, server, bare_tool, final_decision, args, manifest, taint=taint_at_decision)
+        _record_denial(ctx, server, bare_tool, final_decision, args, manifest, taint_at_decision)
     record_decision_span(
         bare_tool, server, final_decision, list(taint_at_decision),
         (time.monotonic() - start) * 1000,
@@ -432,15 +448,21 @@ def _dispatch_learn(message: dict, ctx: _ProxyContext, recorder: LearnRecorder) 
             server, bare_tool = from_namespaced(namespaced)
         except ValueError:
             return _method_not_found(request_id, "tools/call")
+        if server not in ctx.procs:
+            # Nothing can be forwarded to a server the gate does not have, so nothing is recorded
+            # as decided to forward (DESIGN.md 8.6). It used to raise KeyError and end the gate.
+            return _method_not_found(request_id, "tools/call")
         recorder.record_call(server, bare_tool, args)
         taint_at_decision = sorted(ctx.session.tainted_by)
-        response = _forward_and_tag(request_id, server, bare_tool, args, ctx)
         decision = SimpleNamespace(effect=EFFECT_ALLOW, reason="resolved", ave=[])
-        _audit_call(
-            ctx, server, bare_tool, decision, args, ctx.manifests.get(server),
-            taint=taint_at_decision,
-        )
-        return response
+        # Learning mode follows the same rule as enforcement: no record, no forward.
+        if not _record_before_forward(
+            ctx, server, bare_tool, decision, args, ctx.manifests.get(server), taint_at_decision,
+        ):
+            return Decision(
+                effect=EFFECT_DENY, reason=REASON_AUDIT_UNAVAILABLE,
+            ).to_jsonrpc_error(request_id)
+        return _forward_and_tag(request_id, server, bare_tool, args, ctx)
     return _method_not_found(request_id, method)
 
 
@@ -512,6 +534,45 @@ def _audit_call(
         "manifest_sha256": manifest.manifest_sha256 if manifest else None,
         "ave": list(decision.ave),
     })
+
+
+def _record_before_forward(
+    ctx: _ProxyContext, server: str, tool: str, decision, args: dict, manifest,
+    taint: list[str],
+) -> bool:
+    """Write the record of a call the gate will forward. False when it could not be written.
+
+    DESIGN.md 8.6: the record is on disk before the call is sent, and a call whose record cannot
+    be written is not forwarded. Any failure counts, so a call is never forwarded without one.
+    The stderr line names the kind of error and nothing from the call or the error text.
+    """
+    try:
+        _audit_call(ctx, server, tool, decision, args, manifest, taint=taint)
+    except Exception as exc:  # fail closed: whatever stopped the record, nothing is forwarded
+        warn(
+            f"the audit record could not be written ({type(exc).__name__}), so the call was "
+            f"not forwarded and was denied with {REASON_AUDIT_UNAVAILABLE}"
+        )
+        return False
+    return True
+
+
+def _record_denial(
+    ctx: _ProxyContext, server: str, tool: str, decision, args: dict, manifest,
+    taint: list[str] | None = None,
+) -> None:
+    """Write the record of a call the gate denies. If that fails the denial stands.
+
+    DESIGN.md 8.6: the host gets the denial with its own reason, nothing is forwarded, and the
+    gate writes one line to stderr. The denial is not itself recorded.
+    """
+    try:
+        _audit_call(ctx, server, tool, decision, args, manifest, taint=taint)
+    except Exception as exc:  # the call was denied already; only the record is missing
+        warn(
+            f"the audit record of a denied call could not be written ({type(exc).__name__}); "
+            f"the denial stands"
+        )
 
 
 def _hash_args(args: dict) -> str:
