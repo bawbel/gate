@@ -901,11 +901,10 @@ JCS, drop both hash fields, and concatenate the raw previous digest.
 `docs/adr/0001-audit-chain-construction.md` records the decision;
 `tests/test_audit_construction.py` pins the construction with golden values.
 
-**Order of the record and the forward.** Implementation status: specified, not implemented.
-Tracked in [#229](https://github.com/bawbel/gate/issues/229). Decided by the maintainer. This
-paragraph adds no event and no member and does not touch the hash chain. It fixes when the
-`CALL_DECIDED` record of a call is written: today the gate forwards the call and then writes
-the record.
+**Order of the record and the forward.** Implementation status: implemented. Tracked in
+[#229](https://github.com/bawbel/gate/issues/229). Decided by the maintainer. This paragraph
+adds no event and no member and does not touch the hash chain. It fixes when the
+`CALL_DECIDED` record of a call is written: before the call is forwarded.
 
 For a call the gate will forward, that is an `allow`, or an `approve` that was approved, the
 existing `CALL_DECIDED` record is written before the gate sends the call to the upstream.
