@@ -220,10 +220,12 @@ servers:
 - Server names must be unique. At least one server is required.
 - Upstream servers do not inherit the gate's environment. Each one starts with a short
   baseline (`PATH`, `HOME`, `LANG`, `LC_ALL` and `TMPDIR` on POSIX; `PATH`, `PATHEXT`,
-  `SYSTEMROOT`, `COMSPEC`, `TEMP` and `TMP` on Windows) plus the variables its manifest
-  names under `environment.allow`. Put the credentials in the gate's environment (the `env`
-  block of the gate's client entry, step 2), remove them from the upstream entries, and list
-  in each manifest only the names that upstream needs:
+  `SYSTEMROOT`, `COMSPEC`, `TEMP`, `TMP`, `APPDATA`, `LOCALAPPDATA`, `USERPROFILE`,
+  `HOMEDRIVE`, `HOMEPATH`, `SYSTEMDRIVE`, `PROCESSOR_ARCHITECTURE` and `USERNAME` on
+  Windows) plus the variables its manifest names under `environment.allow`. Put the
+  credentials in the gate's environment (the `env` block of the gate's client entry, step 2),
+  remove them from the upstream entries, and list in each manifest only the names that
+  upstream needs:
 
   ```yaml
   environment:

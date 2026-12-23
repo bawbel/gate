@@ -23,8 +23,9 @@ itemized here; this file picks up from that baseline.
 - **Behaviour change:** an upstream server no longer inherits the gate's environment (#231).
   It starts with a short baseline plus the names its manifest lists under the new
   `environment.allow`, and nothing else. The baseline is `PATH`, `HOME`, `LANG`, `LC_ALL` and
-  `TMPDIR` on POSIX, and `PATH`, `PATHEXT`, `SYSTEMROOT`, `COMSPEC`, `TEMP` and `TMP` on
-  Windows. The manifest holds names and no value, and there is no wildcard and no option to
+  `TMPDIR` on POSIX, and `PATH`, `PATHEXT`, `SYSTEMROOT`, `COMSPEC`, `TEMP`, `TMP`,
+  `APPDATA`, `LOCALAPPDATA`, `USERPROFILE`, `HOMEDRIVE`, `HOMEPATH`, `SYSTEMDRIVE`,
+  `PROCESSOR_ARCHITECTURE` and `USERNAME` on Windows. The manifest holds names and no value, and there is no wildcard and no option to
   inherit everything. A declared name that is not set in the gate's environment is not passed,
   and the gate writes one stderr line for it that names the server and the variable. An
   `environment` member that is not an object whose only member is `allow`, a list of unique
