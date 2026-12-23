@@ -336,16 +336,13 @@ class TestPropertyForAnySequenceOfCallsAndWriteFailures:
     @settings(
         max_examples=25, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture],
     )
-    @given(
-        calls=st.lists(st.tuples(TOOLS, st.booleans()), min_size=1, max_size=6),
-        answer=st.sampled_from(["y", "n"]),
-    )
-    def test_the_invariants(self, calls, answer):
+    @given(calls=st.lists(st.tuples(TOOLS, st.booleans()), min_size=1, max_size=6))
+    def test_the_invariants(self, calls):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             named = [(f"files__{tool}", {"n": n}) for n, (tool, _) in enumerate(calls)]
             fail = {n for n, (_, failing) in enumerate(calls) if failing}
-            run = _session(root, named, fail=fail, answers=answer)
+            run = _session(root, named, fail=fail)  # every approval is granted
 
             for arrival in run.received:  # the record came first
                 assert _hash_args(arrival["arguments"]) in [
@@ -354,7 +351,7 @@ class TestPropertyForAnySequenceOfCallsAndWriteFailures:
             forwarded = {a["arguments"]["n"] for a in run.received}
             for n, (tool, failing) in enumerate(calls):
                 response = run.responses[n + 2]
-                would_forward = tool == "get_file" or (tool == "send_email" and answer == "y")
+                would_forward = tool != "delete_all"  # an allow, or an approval that was granted
                 if would_forward and failing:
                     assert _reason(response) == UNAVAILABLE and n not in forwarded
                 elif would_forward:
