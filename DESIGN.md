@@ -292,7 +292,11 @@ tests. None is written here:
 
 One manifest per component. Authored in YAML, validated against the JSON Schema in 4.2.
 Manifests are content-addressed: the gate records `sha256(manifest_canonical_json)` in
-every audit record so a policy change is visible in the log chain.
+two of the five audit record types, so a policy change is visible in the log chain.
+`SESSION_START` carries `manifest_hashes`, the server name to the digest of its loaded
+manifest. `CALL_DECIDED` carries `manifest_sha256`, the digest of the manifest that
+decided the call, or `null` when no manifest took part in the decision. The other three
+record types (8.6) carry no manifest field.
 
 ### 4.1 Example (annotated)
 
@@ -1304,8 +1308,10 @@ cursor in fleet mode; in local-only mode, rotation policy is operator-defined an
 
 Opposite direction, and simpler: git is the source of truth (11.3). The platform
 either reads the manifest repo directly, or, with no repo access, cross-checks the
-`manifest_sha256` carried in every audit record against expected values. A gate
-running a manifest hash that matches no reviewed commit is flagged as config drift.
+manifest digests in the audit records against expected values: `manifest_hashes` on
+`SESSION_START` and `manifest_sha256` on `CALL_DECIDED` (4). A `null` `manifest_sha256`
+names no manifest, so there is nothing to compare. A gate running a manifest hash that
+matches no reviewed commit is flagged as config drift.
 No push channel exists for manifests: the platform can observe policy, never change
 it. Policy changes travel through MRs like any other change (11.3 CI gates apply).
 
@@ -1398,9 +1404,10 @@ deferred (13.4) because it is a command channel by another name.
 
 ### 14.5 Policy consistency
 
-The manifest git repo is the fleet policy source. The hub cross-checks the
-`manifest_sha256` carried in every audit record against the repo's reviewed commits
-and flags mismatches as config drift per gate. CI lint invariants (11.3) therefore
+The manifest git repo is the fleet policy source. The hub cross-checks the manifest
+digests carried in the audit records (`manifest_hashes` on `SESSION_START`,
+`manifest_sha256` on `CALL_DECIDED`, see 4) against the repo's reviewed commits and
+flags mismatches as config drift per gate. CI lint invariants (11.3) therefore
 hold fleet-wide by construction: if the repo passes
 `--forbid-effect allow --tools-with external_comms`, every enrolled gate provably
 runs egress-safe policy or shows up flagged.
