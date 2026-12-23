@@ -58,6 +58,10 @@ JSONRPC_METHOD_NOT_FOUND = -32601  # JSON-RPC 2.0 section 5.1; see DESIGN.md 3.3
 # --- MCP handshake (see DESIGN.md 3.3) ---
 MCP_PROTOCOL_VERSION = "2025-06-18"  # advertised to the host and sent to every upstream
 MCP_PEER_NAME = "bawbel-gate"  # serverInfo.name to the host, clientInfo.name to each upstream
+# The revision with no initialize handshake: a request declares it in params._meta, and the results
+# to it carry resultType, and on tools/list ttlMs and cacheScope (issue #304).
+MCP_STATELESS_PROTOCOL_VERSION = "2026-07-28"
+MCP_META_PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion"
 
 # --- Deny reasons: closed set (see DESIGN.md 6.2, docs/LANGUAGE.md) ---
 REASON_NO_GRANT = "no_grant"
@@ -84,6 +88,10 @@ ARGS_SHA256_DEFAULT = None  # args hashed, not stored, by default
 # --- Approval (see DESIGN.md 7.5) ---
 APPROVAL_TIMEOUT_DEFAULT_S = 120
 APPROVAL_ON_TIMEOUT = EFFECT_DENY  # fail-closed; not configurable
+# Channel names the config and manifest schemas accept (DESIGN.md 3.1). Only the terminal channel
+# is implemented. The others are reserved names, and a config that sets one is refused.
+APPROVAL_CHANNEL_TERMINAL = "terminal"
+APPROVAL_CHANNELS_RESERVED = ("webhook", "slack")
 
 # --- Latency budget (see DESIGN.md 11.2, IMPLEMENTATION_PLAN.md M4) ---
 LATENCY_P95_MAX_MS = 5
@@ -185,6 +193,12 @@ CONSOLE_DEFAULT_HOST = "127.0.0.1"
 CONSOLE_DEFAULT_PORT = 7317
 HUB_DEFAULT_HOST = "127.0.0.1"
 HUB_DEFAULT_PORT = 8443
+# Ingest limits (HUB-R12a). A batch is flushed at 200 records or 2 s (DESIGN.md 13.2) and a
+# record is a few hundred bytes, so 1 MiB is several times a full batch.
+HUB_MAX_BODY_BYTES = 1_048_576
+HUB_REQUEST_TIMEOUT_S = 10.0   # whole-body deadline, and the socket timeout while reading headers
+HUB_LINGER_S = 1.0             # after an early refusal, how long to drain the client's bytes
+HUB_LINGER_MAX_BYTES = 1_048_576
 
 # --- Internal server tuning ---
 SSE_HEARTBEAT_INTERVAL_S = 15.0  # seconds between SSE keepalive comments

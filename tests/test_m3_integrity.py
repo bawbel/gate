@@ -208,14 +208,14 @@ class TestVerifyCLI:
         p = tmp_path / "test.cap.yaml"
         raw = {
             "schema": "bawbel/capability-manifest/v1",
-            "subject": {"kind": "mcp-server", "name": "test"},
+            "subject": {"kind": "mcp-server", "name": "test",
+                        "tool_schema_integrity": pin or pin_tool_schema(tools)},
             "provenance_class": "tool.response.test",
             "instruction_authority": "none",
             "trifecta": {
                 "private_data": False, "untrusted_content": False, "external_comms": False,
             },
             "grants": {"tools": [{"name": "*", "effect": "deny"}]},
-            "tool_schema_integrity": pin or pin_tool_schema(tools),
         }
         p.write_text(yaml.dump(raw, default_flow_style=False), encoding="utf-8")
         return p
@@ -243,7 +243,7 @@ class TestVerifyCLI:
         result = runner.invoke(main, ["verify", str(tools_file), str(manifest), "--accept"])
         assert result.exit_code == 0
         written = yaml.safe_load(manifest.read_text(encoding="utf-8"))
-        assert written["tool_schema_integrity"] == pin_tool_schema(_TOOLS)
+        assert written["subject"]["tool_schema_integrity"] == pin_tool_schema(_TOOLS)
 
     def test_verify_no_pin_stored_reports(self, tmp_path):
         tools_file = self._tools_json(tmp_path)

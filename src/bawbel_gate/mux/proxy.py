@@ -41,7 +41,7 @@ from bawbel_gate._const import (
     EVENT_SESSION_START,
     JSONRPC_METHOD_NOT_FOUND,
     MCP_PEER_NAME,
-    MCP_PROTOCOL_VERSION,
+    MCP_META_PROTOCOL_VERSION, MCP_PROTOCOL_VERSION, MCP_STATELESS_PROTOCOL_VERSION,
     REASON_DRIFT_SUSPENDED,
     REASON_NO_GRANT,
     TRIFECTA_PRIVATE_DATA,
@@ -88,7 +88,7 @@ def run_enforce(
         for message in read_messages(host_in):
             response = _dispatch_enforce(message, ctx, cfg, approval_input_fn)
             if response is not None:
-                write_message(host_out, response)
+                write_message(host_out, _declared_revision_result(message, response))
     except KeyboardInterrupt:
         pass
     finally:
@@ -101,18 +101,18 @@ def run_learn(
     console_state: ConsoleState | None = None,
     host_in: IO[str] | None = None,
     host_out: IO[str] | None = None,
-    obs_path: Path = Path("learn.observations.jsonl"),
+    obs_path: Path = Path("learn.observations.jsonl"), keep_argument_values: bool = False,
 ) -> None:
     """Transparent proxy: enforces nothing, records every call for synthesis."""
     host_in = host_in or sys.stdin
     host_out = host_out or sys.stdout
     ctx = _bootstrap(cfg, console_state, enforce=False)
-    recorder = LearnRecorder()
+    recorder = LearnRecorder(keep_values=keep_argument_values)
     try:
         for message in read_messages(host_in):
             response = _dispatch_learn(message, ctx, recorder)
             if response is not None:
-                write_message(host_out, response)
+                write_message(host_out, _declared_revision_result(message, response))
     except KeyboardInterrupt:
         pass
     finally:
@@ -334,6 +334,9 @@ def _handle_tools_call(
         return decision.to_jsonrpc_error(request_id)
 
     start = time.monotonic()
+    # The taint the decision is made against. _forward_and_tag adds this call's own provenance
+    # class to the session, so the record and the span must not read the session after it.
+    taint_at_decision = sorted(ctx.session.tainted_by)
     decision = resolve(bare_tool, args, manifest, ctx.session)
     final_effect, final_reason, executed = decision.effect, decision.reason, False
 
@@ -357,9 +360,9 @@ def _handle_tools_call(
         ).to_jsonrpc_error(request_id)
 
     final_decision = SimpleNamespace(effect=final_effect, reason=final_reason, ave=decision.ave)
-    _audit_call(ctx, server, bare_tool, final_decision, args, manifest)
+    _audit_call(ctx, server, bare_tool, final_decision, args, manifest, taint=taint_at_decision)
     record_decision_span(
-        bare_tool, server, final_decision, list(ctx.session.tainted_by),
+        bare_tool, server, final_decision, list(taint_at_decision),
         (time.monotonic() - start) * 1000,
     )
     return response
@@ -411,9 +414,13 @@ def _dispatch_learn(message: dict, ctx: _ProxyContext, recorder: LearnRecorder) 
         except ValueError:
             return _method_not_found(request_id, "tools/call")
         recorder.record_call(server, bare_tool, args)
+        taint_at_decision = sorted(ctx.session.tainted_by)
         response = _forward_and_tag(request_id, server, bare_tool, args, ctx)
         decision = SimpleNamespace(effect=EFFECT_ALLOW, reason="resolved", ave=[])
-        _audit_call(ctx, server, bare_tool, decision, args, ctx.manifests.get(server))
+        _audit_call(
+            ctx, server, bare_tool, decision, args, ctx.manifests.get(server),
+            taint=taint_at_decision,
+        )
         return response
     return _method_not_found(request_id, method)
 
@@ -421,6 +428,29 @@ def _dispatch_learn(message: dict, ctx: _ProxyContext, recorder: LearnRecorder) 
 # ---------------------------------------------------------------------------
 # Shared helpers
 # ---------------------------------------------------------------------------
+
+def _declared_revision_result(message: dict, response: dict) -> dict:
+    """Add the result fields MCP 2026-07-28 requires, when the request declares that revision.
+
+    The declaration is params._meta["io.modelcontextprotocol/protocolVersion"]. Any other request,
+    and any response that is not a result, goes back as it was. The values are the most
+    conservative the specification allows: a result that is complete, immediately stale
+    (ttlMs 0), and not to be shared between callers (cacheScope private). An upstream's own
+    resultType is kept.
+    """
+    params = message.get("params")
+    meta = params.get("_meta") if isinstance(params, dict) else None
+    result = response.get("result")
+    if not isinstance(meta, dict) or not isinstance(result, dict):
+        return response
+    if meta.get(MCP_META_PROTOCOL_VERSION) != MCP_STATELESS_PROTOCOL_VERSION:
+        return response
+    if message.get("method") == "tools/list":
+        result = {"resultType": "complete", "ttlMs": 0, "cacheScope": "private", **result}
+    elif message.get("method") == "tools/call":
+        result = {"resultType": "complete", **result}
+    return {**response, "result": result}
+
 
 def _initialize_result(request_id) -> dict:
     return {
@@ -441,7 +471,15 @@ def _method_not_found(request_id, method: str) -> dict:
     }
 
 
-def _audit_call(ctx: _ProxyContext, server: str, tool: str, decision, args: dict, manifest) -> None:
+def _audit_call(
+    ctx: _ProxyContext, server: str, tool: str, decision, args: dict, manifest,
+    taint: list[str] | None = None,
+) -> None:
+    """Write the CALL_DECIDED record. `taint` is the taint the decision was made against.
+
+    A call that is not forwarded changes no taint, so those callers leave it out and the
+    session's current taint is read.
+    """
     ctx.writer.append({
         "ts": _now_iso(),
         "session": ctx.session.session_id,
@@ -450,7 +488,7 @@ def _audit_call(ctx: _ProxyContext, server: str, tool: str, decision, args: dict
         "tool": tool,
         "effect": decision.effect,
         "reason": decision.reason,
-        "taint": sorted(ctx.session.tainted_by),
+        "taint": sorted(ctx.session.tainted_by) if taint is None else list(taint),
         "args_sha256": _hash_args(args),
         "manifest_sha256": manifest.manifest_sha256 if manifest else None,
         "ave": list(decision.ave),
