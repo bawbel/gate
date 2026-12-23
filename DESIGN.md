@@ -901,6 +901,59 @@ JCS, drop both hash fields, and concatenate the raw previous digest.
 `docs/adr/0001-audit-chain-construction.md` records the decision;
 `tests/test_audit_construction.py` pins the construction with golden values.
 
+**Order of the record and the forward.** Implementation status: specified, not implemented.
+Tracked in [#229](https://github.com/bawbel/gate/issues/229). Decided by the maintainer. This
+paragraph adds no event and no member and does not touch the hash chain. It fixes when the
+`CALL_DECIDED` record of a call is written: today the gate forwards the call and then writes
+the record.
+
+For a call the gate will forward, that is an `allow`, or an `approve` that was approved, the
+existing `CALL_DECIDED` record is written before the gate sends the call to the upstream.
+The record keeps the members of the `CALL_DECIDED` record above, and its `taint` is the taint
+the decision was made against. The Hub's counters and the posture tally keep working,
+because both read `CALL_DECIDED` (`hub/store.py`, `ops/posture.py`). A call the gate denies
+is recorded once, as now, and is not forwarded. An approval that is refused or times out is
+a denial. Where 3.3 lists the audit record after the response is tagged, this order applies
+to a forwarded call.
+
+What an `allow` record says changes from "forwarded" to "decided to forward and was about
+to". It does not say that the upstream received the call, ran it or succeeded, and the log
+holds no record of the outcome.
+
+1. **No record, no forward.** If the write of the `CALL_DECIDED` record fails, the call is
+   not forwarded. The host gets a denial with the reason `audit_unavailable`, like any other
+   denial, and the gate writes one line to stderr. The denial is not itself recorded,
+   because the write has just failed. The rule applies to each call.
+2. **Learning mode follows the same rule.** No record, no forward. A call whose record
+   cannot be written is denied with `audit_unavailable`, although learning mode enforces
+   nothing else.
+
+Later work, out of scope here and not decided by this paragraph:
+
+- **Outcome records.** A second record for a forwarded call when the upstream answers, with
+  an outcome class only and no payload, naming the first record's `seq`. `RESPONSE_RECEIVED`
+  is defined in `_const.py` and not written anywhere. It adds a member and doubles the
+  records for a forwarded call, so it is a format change and needs its own design.
+- **Durability.** The writer opens the file, appends one line and closes it, with no
+  `fsync`. A record that was appended survives the gate being stopped with `SIGKILL`, and
+  may not survive a power loss. Flushing to disk after each write is a separate option.
+- **Approval events.** `APPROVAL_GRANTED`, `APPROVAL_DENIED` and `APPROVAL_TIMEOUT` are
+  defined and not written, so the time spent waiting for a person is inside the interval
+  between the request and the record.
+
+What the implementation PR tests first, as property tests committed before the code
+(CONTRIBUTING.md, "Property test before implementation"). None is written here:
+
+- for every forwarded call, a record with that call's `args_sha256` is on disk before the
+  upstream receives the call. The test uses an upstream that reads the audit file when the
+  call arrives;
+- if the writer raises, the upstream receives nothing, the host gets a denial with the
+  reason `audit_unavailable`, one line goes to stderr, and the log holds no record of that
+  denial;
+- the same in learning mode;
+- a denied call writes one record and is not forwarded;
+- the Hub's counters and the posture tally for a replayed log are the same as before.
+
 Chain head is printed at `SESSION_END` and can be anchored externally (git note,
 Vault KV, or a transparency log later). `bawbel-gate audit verify <file>` replays the
 chain. Argument payloads are hashed and not stored: a record holds `args_sha256` only. A
