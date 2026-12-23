@@ -89,7 +89,7 @@ class TestBuildUpstreamEnv:
         for name in (*UPSTREAM_ENV_BASELINE_POSIX, *UPSTREAM_ENV_BASELINE_WINDOWS):
             assert not any(word in name.upper() for word in ("TOKEN", "KEY", "SECRET", "PASS"))
         assert 0 < len(UPSTREAM_ENV_BASELINE_POSIX) <= 8
-        assert 0 < len(UPSTREAM_ENV_BASELINE_WINDOWS) <= 10
+        assert 0 < len(UPSTREAM_ENV_BASELINE_WINDOWS) <= 16
 
     @given(
         environ=st.dictionaries(
@@ -662,3 +662,42 @@ class TestTheRecordWithUpstreamEnvIsAnOrdinaryAuditRecord:
         log.write_text(text.replace('"BAWBEL_TEST_DECLARED"', '"BAWBEL_TEST_OTHER__"', 1),
                        encoding="utf-8")
         assert not verify_chain(log).ok
+
+
+# DESIGN.md 3.4 point 1: the Windows baseline is the official MCP Python SDK's default list
+# (mcp 2.3.0, mcp.client.stdio) plus COMSPEC and TMP.
+WINDOWS_BASELINE = (
+    "PATH", "PATHEXT", "SYSTEMROOT", "COMSPEC", "TEMP", "TMP", "APPDATA", "LOCALAPPDATA",
+    "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "SYSTEMDRIVE", "PROCESSOR_ARCHITECTURE", "USERNAME",
+)
+POSIX_BASELINE = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR")
+
+
+class TestTheWindowsBaselineIsTheSdkListPlusTwo:
+    def test_the_constant_holds_exactly_the_fourteen_names_of_the_design(self):
+        assert set(UPSTREAM_ENV_BASELINE_WINDOWS) == set(WINDOWS_BASELINE)
+        assert len(UPSTREAM_ENV_BASELINE_WINDOWS) == len(set(UPSTREAM_ENV_BASELINE_WINDOWS))
+
+    def test_the_posix_baseline_is_unchanged(self):
+        assert tuple(UPSTREAM_ENV_BASELINE_POSIX) == POSIX_BASELINE
+
+    def test_a_windows_build_passes_each_of_the_names_that_is_set_and_nothing_else(self):
+        environ = {name: f"value-of-{name}" for name in WINDOWS_BASELINE}
+        environ.update({"HOME": "/h", "LANG": "C", "GITHUB_TOKEN": "t", "OTHER_SECRET": "s"})
+        built = build_upstream_env([], environ, windows=True)
+        assert built.env == {name: f"value-of-{name}" for name in WINDOWS_BASELINE}
+
+    def test_a_windows_build_matches_the_names_without_regard_to_case(self):
+        environ = {"Path": "p", "SystemRoot": "r", "UserProfile": "u", "ProgramData": "x"}
+        built = build_upstream_env([], environ, windows=True)
+        assert built.env == {"Path": "p", "SystemRoot": "r", "UserProfile": "u"}
+
+    def test_a_posix_build_does_not_pass_the_windows_only_names(self):
+        environ = {"PATH": "/bin", "USERPROFILE": "u", "APPDATA": "a", "USERNAME": "n"}
+        built = build_upstream_env([], environ, windows=False)
+        assert built.env == {"PATH": "/bin"}
+
+    @pytest.mark.skipif(sys.platform != "win32", reason="the SDK picks its Windows list on Windows")
+    def test_every_name_the_sdk_passes_by_default_is_in_the_baseline(self):
+        stdio = pytest.importorskip("mcp.client.stdio")
+        assert set(stdio.DEFAULT_INHERITED_ENV_VARS) <= set(UPSTREAM_ENV_BASELINE_WINDOWS)
