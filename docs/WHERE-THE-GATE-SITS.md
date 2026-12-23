@@ -8,8 +8,8 @@
 The gate is a proxy for MCP over standard input and output. The host talks to the gate, and the gate starts each upstream MCP server
 as a local process and talks to it the same way (DESIGN.md 1; `src/bawbel_gate/mux/transport.py:51-60`). It answers `initialize` and
 `tools/list`, and it decides every `tools/call`: allow, approve or deny, from the manifest, the arguments and the session's taint, and then
-it writes a record (`src/bawbel_gate/mux/proxy.py:315-332`). Any other request gets `-32601`. Upstream notifications are dropped, and
-`resources/read` and `prompts/get` are not proxied (DESIGN.md 3.3). One gate process holds one session (`mux/proxy.py:129`).
+it writes a record (`src/bawbel_gate/mux/proxy.py:316-333`). Any other request gets `-32601`. Upstream notifications are dropped, and
+`resources/read` and `prompts/get` are not proxied (DESIGN.md 3.3). One gate process holds one session (`mux/proxy.py:130`).
 
 ## What the gate does not see
 
@@ -36,7 +36,7 @@ and none was tested with the gate here (UNVERIFIED).
 Do not put the gate in the safety path of a control loop, and do not rely on it as a safety function. Reasons that are read from the design and the code:
 
 - It is one Python process with a latency budget of 5 ms at the 95th percentile, excluding approval waits (DESIGN.md 11.1 and 11.2). That is a budget the design sets, not a guarantee.
-- It runs one request at a time and has no timeout on an upstream read, so one slow or stalled upstream holds every call behind it (`mux/proxy.py:89-92`, `:265`).
+- It runs one request at a time and has no timeout on an upstream read, so one slow or stalled upstream holds every call behind it (`mux/proxy.py:90-93`, `:266`).
 - An approval can wait up to an hour: the configured timeout is 5 to 3600 seconds, 120 by default (`mux/config.py:34`, `:44-47`).
 - There is no high availability. A crashed process loses its session and the host reconnects (DESIGN.md 11.1).
 

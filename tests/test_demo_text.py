@@ -35,8 +35,8 @@ LIMITS = [
 ]
 # What the README says about a description that changes during a session, and the line of
 # proxy.py each statement rests on: (line range, text that must be on those lines).
-CITED = {(162, 163): "_check_drift", (290, 290): "notification", (326, 326): "merged_tools",
-         (335, 335): "_handle_tools_call"}
+CITED = {(163, 164): "_check_drift", (291, 291): "notification", (327, 327): "merged_tools",
+         (336, 336): "_handle_tools_call"}
 
 
 def _bullets(text: str) -> list[str]:
