@@ -1,0 +1,15 @@
+# Used by docs/TRY-IT.md: env.cap.yaml, plus the name of the one variable it passes to the server.
+schema: bawbel/capability-manifest/v1
+subject: {kind: mcp-server, name: try-it-env}
+provenance_class: tool.response.env
+instruction_authority: none
+trifecta: {private_data: false, untrusted_content: false, external_comms: false}
+grants:
+  tools:
+    - name: show_env
+      effect: allow
+    - name: "*"
+      effect: deny
+
+environment:
+  allow: [TRY_IT_TOKEN]

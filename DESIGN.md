@@ -216,10 +216,9 @@ before returning it.
 
 ### 3.4 Upstream process environment
 
-**Implementation status: specified, not implemented.** Tracked in
-[#231](https://github.com/bawbel/gate/issues/231). This subsection is a behaviour change:
-until it is implemented an upstream server starts with the gate's whole environment. Points
-1, 4 and 5 were open and are settled by the maintainer's decision of 2026-12-18.
+**Implementation status: implemented.** Tracked in
+[#231](https://github.com/bawbel/gate/issues/231). Points 1, 4 and 5 were open and are
+settled by the maintainer's decision of 2026-12-18.
 
 The environment an upstream process starts with is built, not inherited. It is the baseline
 below plus each name in the manifest's `environment.allow` (4.2) that is set in the gate's own
@@ -229,7 +228,10 @@ item 3), and each upstream receives only the ones its manifest names.
 1. **Baseline.** A short fixed list of variables that most programs need to start, kept in
    one place in the code, each passed when it is set in the gate's environment. On POSIX:
    `PATH`, `HOME`, `LANG`, `LC_ALL` and `TMPDIR`. On Windows: `PATH`, `PATHEXT`,
-   `SYSTEMROOT`, `COMSPEC`, `TEMP` and `TMP`. Both lists are to be proven by the
+   `SYSTEMROOT`, `COMSPEC`, `TEMP`, `TMP`, `APPDATA`, `LOCALAPPDATA`, `USERPROFILE`,
+   `HOMEDRIVE`, `HOMEPATH`, `SYSTEMDRIVE`, `PROCESSOR_ARCHITECTURE` and `USERNAME`. The
+   Windows list is the default list of the official MCP Python SDK (mcp 2.3.0,
+   `mcp.client.stdio`) plus `COMSPEC` and `TMP`. Both lists are to be proven by the
    implementation PR on Linux, macOS and Windows CI with real stdio servers. That PR carries
    the `full-matrix` label so that the macOS and Windows jobs run.
 2. **Declared names.** `environment.allow` is a list of variable names. A name matches
@@ -863,9 +865,8 @@ the variable names that server was started with (3.4): the names the gate actual
 baseline included. It reads them from the audit log, from the `upstream_env` member of the
 `SESSION_START` record (8.6), and uses the last such record in the log. `posture` keeps
 `--audit-log` as its only input and reads no manifest. It reports names and never values. A
-log with no `upstream_env` has nothing to report here. **Implementation status: specified,
-not implemented.** Today `posture` takes an audit log and no manifest, and reports no
-environment.
+log with no `upstream_env` has nothing to report here. **Implementation status:
+implemented.**
 
 ### 8.6 Audit log
 
@@ -900,6 +901,59 @@ JCS, drop both hash fields, and concatenate the raw previous digest.
 `docs/adr/0001-audit-chain-construction.md` records the decision;
 `tests/test_audit_construction.py` pins the construction with golden values.
 
+**Order of the record and the forward.** Implementation status: specified, not implemented.
+Tracked in [#229](https://github.com/bawbel/gate/issues/229). Decided by the maintainer. This
+paragraph adds no event and no member and does not touch the hash chain. It fixes when the
+`CALL_DECIDED` record of a call is written: today the gate forwards the call and then writes
+the record.
+
+For a call the gate will forward, that is an `allow`, or an `approve` that was approved, the
+existing `CALL_DECIDED` record is written before the gate sends the call to the upstream.
+The record keeps the members of the `CALL_DECIDED` record above, and its `taint` is the taint
+the decision was made against. The Hub's counters and the posture tally keep working,
+because both read `CALL_DECIDED` (`hub/store.py`, `ops/posture.py`). A call the gate denies
+is recorded once, as now, and is not forwarded. An approval that is refused or times out is
+a denial. Where 3.3 lists the audit record after the response is tagged, this order applies
+to a forwarded call.
+
+What an `allow` record says changes from "forwarded" to "decided to forward and was about
+to". It does not say that the upstream received the call, ran it or succeeded, and the log
+holds no record of the outcome.
+
+1. **No record, no forward.** If the write of the `CALL_DECIDED` record fails, the call is
+   not forwarded. The host gets a denial with the reason `audit_unavailable`, like any other
+   denial, and the gate writes one line to stderr. The denial is not itself recorded,
+   because the write has just failed. The rule applies to each call.
+2. **Learning mode follows the same rule.** No record, no forward. A call whose record
+   cannot be written is denied with `audit_unavailable`, although learning mode enforces
+   nothing else.
+
+Later work, out of scope here and not decided by this paragraph:
+
+- **Outcome records.** A second record for a forwarded call when the upstream answers, with
+  an outcome class only and no payload, naming the first record's `seq`. `RESPONSE_RECEIVED`
+  is defined in `_const.py` and not written anywhere. It adds a member and doubles the
+  records for a forwarded call, so it is a format change and needs its own design.
+- **Durability.** The writer opens the file, appends one line and closes it, with no
+  `fsync`. A record that was appended survives the gate being stopped with `SIGKILL`, and
+  may not survive a power loss. Flushing to disk after each write is a separate option.
+- **Approval events.** `APPROVAL_GRANTED`, `APPROVAL_DENIED` and `APPROVAL_TIMEOUT` are
+  defined and not written, so the time spent waiting for a person is inside the interval
+  between the request and the record.
+
+What the implementation PR tests first, as property tests committed before the code
+(CONTRIBUTING.md, "Property test before implementation"). None is written here:
+
+- for every forwarded call, a record with that call's `args_sha256` is on disk before the
+  upstream receives the call. The test uses an upstream that reads the audit file when the
+  call arrives;
+- if the writer raises, the upstream receives nothing, the host gets a denial with the
+  reason `audit_unavailable`, one line goes to stderr, and the log holds no record of that
+  denial;
+- the same in learning mode;
+- a denied call writes one record and is not forwarded;
+- the Hub's counters and the posture tally for a replayed log are the same as before.
+
 Chain head is printed at `SESSION_END` and can be anchored externally (git note,
 Vault KV, or a transparency log later). `bawbel-gate audit verify <file>` replays the
 chain. Argument payloads are hashed and not stored: a record holds `args_sha256` only. A
@@ -914,8 +968,8 @@ The records the gate writes are of five event types: `SESSION_START` (with
 `stored_hash`, `current_hash`), `SESSION_CLEAR` (the `clear` command) and `SESSION_END`.
 The other event names in the events table of section 6 are not written.
 
-**`upstream_env` in `SESSION_START`.** Implementation status: specified, not implemented
-(3.4, tracked in [#231](https://github.com/bawbel/gate/issues/231)). `SESSION_START` gains
+**`upstream_env` in `SESSION_START`.** Implementation status: implemented (3.4, tracked in
+[#231](https://github.com/bawbel/gate/issues/231)). `SESSION_START` gains
 the member `upstream_env`: an object from server name to the list of variable names the gate
 actually passed to that upstream, baseline included, each name once, sorted by Unicode code
 point. A name that was not set in the gate's environment, and so not passed, is not listed.
@@ -1013,8 +1067,7 @@ Stated plainly; these go in public docs, not only here.
 3. **The gate trusts the host's routing.** A host that calls upstream servers directly
    bypasses everything. Deployment guidance: upstream server credentials live only in
    the gate's environment, so direct connection fails auth. Each upstream receives the
-   baseline and the names its manifest lists in `environment.allow` (3.4, specified, not
-   implemented), and nothing else.
+   baseline and the names its manifest lists in `environment.allow` (3.4), and nothing else.
 4. **Approval quality is human quality.** The gate makes the decision point explicit
    and informed; it cannot make it wise.
 5. **Covert channels below guard thresholds remain.** Byte caps and secret scanning

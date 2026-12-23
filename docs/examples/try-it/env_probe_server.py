@@ -1,6 +1,6 @@
 """A stub MCP server that reports one environment variable. Standard library only, no network.
 
-Used by docs/TRY-IT.md to show what an upstream server inherits from the gate.
+Used by docs/TRY-IT.md to show what an upstream server receives from the gate.
 """
 
 import json

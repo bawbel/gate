@@ -218,9 +218,35 @@ servers:
 - `audit_log` resolves relative to the gate process's working directory, which the MCP
   client chooses. Use an absolute path. Default: `gate.audit.jsonl`.
 - Server names must be unique. At least one server is required.
-- Upstream servers inherit the gate's environment. Put their credentials there (the `env`
-  block of the gate's client entry, step 2) and remove them from the upstream entries, so
-  a direct connection to an upstream server fails auth.
+- Upstream servers do not inherit the gate's environment. Each one starts with a short
+  baseline (`PATH`, `HOME`, `LANG`, `LC_ALL` and `TMPDIR` on POSIX; `PATH`, `PATHEXT`,
+  `SYSTEMROOT`, `COMSPEC`, `TEMP`, `TMP`, `APPDATA`, `LOCALAPPDATA`, `USERPROFILE`,
+  `HOMEDRIVE`, `HOMEPATH`, `SYSTEMDRIVE`, `PROCESSOR_ARCHITECTURE` and `USERNAME` on
+  Windows) plus the variables its manifest names under `environment.allow`. Put the
+  credentials in the gate's environment (the `env` block of the gate's client entry, step 2),
+  remove them from the upstream entries, and list in each manifest only the names that
+  upstream needs:
+
+  ```yaml
+  environment:
+    allow: [GITHUB_TOKEN]
+  ```
+
+  A name that is not set in the gate's environment is not passed, and the gate writes one
+  stderr line for it that names the server and the variable. It never prints a value. The
+  manifest holds names and no value, there is no wildcard, and there is no option to inherit
+  everything. An `environment` member that is not an object whose only member is `allow`, a
+  list of variable names, is refused when the manifest loads: the message names the field,
+  `environment` or `environment.allow`, and the expected type, never the value, and `serve`
+  exits 1.
+  **Upgrading from a version that passed the whole environment:** add `environment.allow` to
+  each manifest. Until you do, the upstream starts without its credentials and may fail its
+  handshake, in which case the gate suspends it. When an upstream whose manifest has no
+  `environment` member fails its handshake, the gate writes one stderr line that says it
+  started with the baseline only and names `environment.allow`. There is no setting that
+  restores the old behaviour. The names each upstream was started with are written to the
+  `SESSION_START` record as `upstream_env`, and `bawbel-gate posture` reports them. No value
+  is written to the audit log, to stderr or to the posture report.
 
 ### 2. Point your MCP client at the gate
 
@@ -246,7 +272,9 @@ directly bypasses the gate (DESIGN.md 10, item 3).
 Learning mode forwards every call, enforces nothing, and still writes the audit chain.
 
 It loads each server's manifest at startup. For a server that has no manifest yet, point
-`gate.yaml` at a deny-all placeholder. Learning mode does not enforce it:
+`gate.yaml` at a deny-all placeholder. Learning mode does not enforce it, but it builds the
+upstream's environment from it as enforcement does (step 1), so list the variables the server
+needs under `environment.allow`:
 
 ```yaml
 schema: bawbel/capability-manifest/v1
@@ -258,6 +286,8 @@ grants:
   tools:
     - name: "*"
       effect: deny
+environment:
+  allow: [GITHUB_TOKEN]
 ```
 
 Observations are appended to `learn.observations.jsonl` in the gate process's working
@@ -309,6 +339,7 @@ What a draft contains, and what to review:
 | `allow` for each observed tool, `approve` for tool names that look like writes | Remove grants the agent should not have |
 | A `pattern` of `EDIT-ME-NO-VALUE-MATCHES` for each string argument, with a comment that names the observed shape | Replace each placeholder with the values the argument may take. Only the placeholder text itself matches it |
 | Wildcard `"*": deny` as the last grant | Keep it |
+| No `environment` member. A draft never has one, and the banner and the notes say so | Copy `environment.allow` from the manifest the draft replaces. Without it the server starts with the baseline only (step 1) |
 | All three `trifecta` flags `true` | Set each flag to what the server actually does |
 | Taint rule: once this server has responded, its tools need `approve` while `external_comms` is true | Keep or tighten; no rule can loosen step 6 |
 | Argument guard: outbound secret scan, 64 KiB byte cap | Keep |
@@ -480,6 +511,11 @@ write the log cannot rewrite, and compare against it. Record the record count wi
 an emptied log is shown only by the head or the count. [SECURITY.md](https://github.com/bawbel/gate/blob/main/SECURITY.md#limits-of-the-audit-chain)
 lists what the chain does not show.
 
+[`tests/fixtures/audit-tamper`](https://github.com/bawbel/gate/tree/main/tests/fixtures/audit-tamper)
+holds a valid log and seven altered copies, with the result `audit verify` gives for each.
+It reports three of the seven and passes four: records cut off the end, an emptied file, a
+rewritten log, and an older copy put back.
+
 `audit verify` prints the record count and the file name, not the head. Read the head from
 the log with `audit tail`:
 
@@ -563,10 +599,10 @@ request that added this section.
   counts them from event types the gate does not write. A call that times out is a
   `CALL_DECIDED` record with the reason `approval_timeout`, which `posture` does not count. A
   denied or timed-out approval is recorded as a deny, so it is not counted as a trifecta trip.
-- Upstream servers inherit the gate's environment. A variable set for the gate is visible to
-  every upstream process, whether or not `gate.yaml` mentions it.
-- The gate does not sandbox the servers it starts: each runs as a child process with the gate's environment, files and
-  network.
+- An upstream server receives the baseline and the names its manifest lists under
+  `environment.allow`, and no other variable of the gate's environment (step 1).
+- The gate does not sandbox the servers it starts: each runs as a child process with the gate's files and
+  network. Only its environment is limited (step 1).
 - The gate governs tool calls. A server's startup code runs with the user's rights and is not
   sandboxed: scan and review a server before you add it to `gate.yaml`, or run it isolated.
 - Do not use `--console` under an MCP client: it writes the console URL line to stdout, the
