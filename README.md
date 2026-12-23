@@ -272,7 +272,9 @@ directly bypasses the gate (DESIGN.md 10, item 3).
 Learning mode forwards every call, enforces nothing, and still writes the audit chain.
 
 It loads each server's manifest at startup. For a server that has no manifest yet, point
-`gate.yaml` at a deny-all placeholder. Learning mode does not enforce it:
+`gate.yaml` at a deny-all placeholder. Learning mode does not enforce it, but it builds the
+upstream's environment from it as enforcement does (step 1), so list the variables the server
+needs under `environment.allow`:
 
 ```yaml
 schema: bawbel/capability-manifest/v1
@@ -284,6 +286,8 @@ grants:
   tools:
     - name: "*"
       effect: deny
+environment:
+  allow: [GITHUB_TOKEN]
 ```
 
 Observations are appended to `learn.observations.jsonl` in the gate process's working
@@ -335,6 +339,7 @@ What a draft contains, and what to review:
 | `allow` for each observed tool, `approve` for tool names that look like writes | Remove grants the agent should not have |
 | A `pattern` of `EDIT-ME-NO-VALUE-MATCHES` for each string argument, with a comment that names the observed shape | Replace each placeholder with the values the argument may take. Only the placeholder text itself matches it |
 | Wildcard `"*": deny` as the last grant | Keep it |
+| No `environment` member. A draft never has one, and the banner and the notes say so | Copy `environment.allow` from the manifest the draft replaces. Without it the server starts with the baseline only (step 1) |
 | All three `trifecta` flags `true` | Set each flag to what the server actually does |
 | Taint rule: once this server has responded, its tools need `approve` while `external_comms` is true | Keep or tighten; no rule can loosen step 6 |
 | Argument guard: outbound secret scan, 64 KiB byte cap | Keep |
