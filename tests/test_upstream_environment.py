@@ -11,11 +11,13 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+import yaml
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -701,3 +703,90 @@ class TestTheWindowsBaselineIsTheSdkListPlusTwo:
     def test_every_name_the_sdk_passes_by_default_is_in_the_baseline(self):
         stdio = pytest.importorskip("mcp.client.stdio")
         assert set(stdio.DEFAULT_INHERITED_ENV_VARS) <= set(UPSTREAM_ENV_BASELINE_WINDOWS)
+
+
+# ---------------------------------------------------------------------------
+# A draft from `learn synthesize` has no environment member, and says so. It never writes an
+# empty `allow`: that would read as a decision to pass nothing.
+# ---------------------------------------------------------------------------
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _observations(workdir: Path) -> None:
+    arg = {"arg_path": "path", "value_type": "str", "length_bucket": "1-8", "char_class": "alpha"}
+    record = {"server": "files", "tool": "get_file", "call_count": 1, "last_seen": "2026-01-01",
+              "arg_observations": [arg]}
+    (workdir / "learn.observations.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
+
+
+def _synthesize(workdir: Path) -> subprocess.CompletedProcess:
+    return run_cli("learn", "synthesize", "--out", "drafts", cwd=workdir)
+
+
+class TestSynthesizeSaysTheDraftHasNoEnvironmentMember:
+    def test_the_draft_banner_says_so_and_names_the_field_to_copy(self, tmp_path):
+        _observations(tmp_path)
+        proc = _synthesize(tmp_path)
+        assert proc.returncode == 0, proc.stderr
+        text = (tmp_path / "drafts" / "files.cap.yaml").read_text(encoding="utf-8")
+        banner = [line for line in text.splitlines() if line.startswith("#")]
+        said = " ".join(" ".join(banner).split())
+        assert "no environment member" in said
+        assert "baseline only" in said
+        assert "copy environment.allow from the current manifest" in said.lower()
+
+    def test_the_printed_notes_say_so_too(self, tmp_path):
+        _observations(tmp_path)
+        proc = _synthesize(tmp_path)
+        notes = [line for line in proc.stdout.splitlines() if line.startswith("NOTE:")]
+        about = [line for line in notes if "environment.allow" in line]
+        assert len(about) == 1
+        assert "no environment member" in about[0]
+        assert "baseline only" in about[0]
+        assert "current manifest" in about[0]
+
+    def test_the_draft_has_no_environment_member_and_no_empty_allow(self, tmp_path):
+        _observations(tmp_path)
+        _synthesize(tmp_path)
+        path = tmp_path / "drafts" / "files.cap.yaml"
+        text = path.read_text(encoding="utf-8")
+        assert "environment" not in yaml.safe_load(text)
+        code = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
+        assert not any("allow:" in line and "[]" in line for line in code)
+        assert not any(line.startswith("environment") for line in code)
+        manifest = load_manifest(path, "files")
+        assert manifest.environment_declared is False and manifest.environment_allow == ()
+
+    def test_the_other_output_is_unchanged(self, tmp_path):
+        _observations(tmp_path)
+        proc = _synthesize(tmp_path)
+        assert proc.stderr == ""
+        assert "wrote drafts" in proc.stdout
+        assert "Review before enforcing." in proc.stdout
+
+
+def _readme_section(heading: str) -> str:
+    text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    start = text.index(heading)
+    end = text.index("\n### ", start + len(heading))
+    return text[start:end]
+
+
+class TestTheReadmeShowsTheMemberWhereAManifestIsWritten:
+    def test_the_step_3_placeholder_declares_the_variable_a_server_needs(self, tmp_path):
+        section = _readme_section("### 3. Learn: record what the agent does")
+        block = re.search(r"```yaml\n(.*?)```", section, re.S).group(1)
+        assert yaml.safe_load(block)["environment"] == {"allow": ["GITHUB_TOKEN"]}
+        path = tmp_path / "placeholder.cap.yaml"
+        path.write_text(block, encoding="utf-8")
+        assert load_manifest(path, "github-mcp").environment_allow == ("GITHUB_TOKEN",)
+
+    def test_the_step_4_table_tells_a_reader_to_copy_the_member_into_a_draft(self):
+        section = _readme_section("### 4. Review and synthesize draft manifests")
+        rows = [
+            line for line in section.splitlines()
+            if line.startswith("|") and "environment" in line
+        ]
+        assert len(rows) == 1
+        assert "environment.allow" in rows[0] and "baseline" in rows[0]
