@@ -129,8 +129,8 @@ version it was written against must be recorded in the export.
 | `gate.*` | `effect`, `reason`, `taint`, `ave`, `args_sha256`, `manifest_sha256`, `seq`, `hash`, `prev` | the gate's own attributes, as today's live span does |
 | `gen_ai.tool.call.arguments`, `.result` | never | the log holds neither (section 5) |
 
-**What an OTel export from the log cannot carry.** DERIVED: a record has one timestamp, written after the
-call ends, and no start, no duration, no trace id and no span id. So a span built from the log has no
+**What an OTel export from the log cannot carry.** DERIVED: a record has one timestamp, written when the
+gate decides (before the call is sent, since #229; after the call ended before that), and no start, no duration, no trace id and no span id. So a span built from the log has no
 duration and no place in a trace, and it cannot be joined to the host's or the upstream's spans. Only the
 live exporter in `ops/otel.py` knows the latency, and it does not use the MCP attribute names. That is a
 gap between the live exporter and the conventions, and a reason that an OTel export from the log is

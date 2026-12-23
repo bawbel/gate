@@ -41,7 +41,7 @@ log writer did not control:
 | Rewrite the log, recomputing every hash | not detected. The hash rule is public (ADR 0001) | detected for records at or before N |
 | Replace the log with an empty file | not detected | detected |
 | Change anything after N | not detected | not detected |
-| A forwarded call that was never recorded | not detected (#215, Limit 1) | not detected |
+| A call forwarded before its record was written (a gate before #229; since #229 the record comes first) | not detected (#215, Limit 1) | not detected |
 | False content, correctly chained | not detected (#215, Limit 3) | not detected |
 
 The last two rows are not integrity problems of the file. No option below touches them.
