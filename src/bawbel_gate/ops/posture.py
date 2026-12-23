@@ -10,7 +10,7 @@ a human-readable text report or JSON.
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 
@@ -29,6 +29,24 @@ class PostureStats:
     approval_timeouts: int
     chain_gaps:        int
     session_count:     int
+    # server name -> the variable names that upstream was started with, from the last
+    # SESSION_START record that carries `upstream_env` (DESIGN.md 8.5, 8.6). Names only.
+    upstream_env:      dict[str, list[str]] = field(default_factory=dict)
+
+
+def _upstream_env_names(value: object) -> dict[str, list[str]] | None:
+    """The `upstream_env` member of a SESSION_START record, or None when it is not an object.
+
+    Only a list of strings is read for each server. Anything else in the member is dropped, so
+    the report prints names and nothing else from the record.
+    """
+    if not isinstance(value, dict):
+        return None
+    return {
+        server: [name for name in names if isinstance(name, str)]
+        for server, names in value.items()
+        if isinstance(server, str) and isinstance(names, list)
+    }
 
 
 def compute_posture(audit_log: Path) -> PostureStats:
@@ -60,6 +78,7 @@ def compute_posture(audit_log: Path) -> PostureStats:
     approval_timeouts = 0
     chain_gaps = 0
     session_count = 0
+    upstream_env: dict[str, list[str]] = {}
 
     for line in audit_log.read_text(encoding="utf-8").splitlines():
         line = line.strip()
@@ -74,6 +93,9 @@ def compute_posture(audit_log: Path) -> PostureStats:
 
         if event == EVENT_SESSION_START:
             session_count += 1
+            names = _upstream_env_names(record.get("upstream_env"))
+            if names is not None:
+                upstream_env = names
 
         elif event == EVENT_CALL_DECIDED:
             effect = record.get("effect", "")
@@ -105,6 +127,7 @@ def compute_posture(audit_log: Path) -> PostureStats:
         approval_timeouts=approval_timeouts,
         chain_gaps=chain_gaps,
         session_count=session_count,
+        upstream_env=upstream_env,
     )
 
 
@@ -133,4 +156,9 @@ def render_posture_report(stats: PostureStats, fmt: str = "text") -> str:
         "",
         f"Sessions tracked: {stats.session_count}",
     ]
+    if stats.upstream_env:
+        lines += ["", "UPSTREAM ENVIRONMENT (variable names only)"]
+        for server in sorted(stats.upstream_env):
+            names = ", ".join(stats.upstream_env[server]) or "(none)"
+            lines.append(f"  {server} : {names}")
     return "\n".join(lines)

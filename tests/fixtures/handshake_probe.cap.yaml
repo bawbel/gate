@@ -18,3 +18,9 @@ grants:
       effect: allow
     - name: "*"
       effect: deny
+
+# An environment member with nothing declared: the server starts with the baseline only, and
+# a failed handshake gives one stderr line and not the second one that DESIGN.md 3.4 point 8
+# adds for a manifest with no environment member (tests/test_upstream_environment.py).
+environment:
+  allow: []

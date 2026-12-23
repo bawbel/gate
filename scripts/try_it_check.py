@@ -46,6 +46,10 @@ NORMALISE = [
      '"name":"bawbel-gate","version":"<version>"'),
     (re.compile(r"Bawbel Scanner v\S+"), "Bawbel Scanner v<version>"),
     (re.compile(r"Scan time:\s+\d+ms"), "Scan time: <n>ms"),
+    # The variable names an upstream was started with (posture) include whichever baseline
+    # names the machine sets, such as LANG, so the list is not compared.
+    (re.compile(r"(?m)^(  \S+ : )(?:[A-Z_][A-Z0-9_]*(?:, [A-Z_][A-Z0-9_]*)*|\(none\))$"),
+     r"\1<names>"),
     # An older gate prints a dash in some messages and a newer one prints a hyphen:
     # they are the same line.
     (re.compile("[" + chr(0x2014) + chr(0x2013) + "]"), "-"),

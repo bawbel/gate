@@ -99,7 +99,7 @@ def test_known_limits_says_the_gate_does_not_sandbox_the_servers_it_starts():
     limits = re.search(r"^### Known limits\n(.*?)(?=^### )", README, re.S | re.M).group(1)
     assert (
         "The gate does not sandbox the servers it starts: each runs as a child process with the "
-        "gate's environment, files and network." in _flat(limits)
+        "gate's files and network. Only its environment is limited (step 1)." in _flat(limits)
     )
 
 
