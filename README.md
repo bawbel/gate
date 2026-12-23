@@ -589,7 +589,10 @@ request that added this section.
   cannot be written is denied with `audit_unavailable`. The record of an allowed call says the
   gate decided to forward it. It does not say that the server received the call or that the
   call succeeded, because the log holds no record of the outcome. The writer does not call
-  `fsync`.
+  `fsync`. A write that fails halfway is removed, so the file holds only complete records. If it
+  cannot be removed, the gate writes no further record until it is restarted, and every call it
+  would forward is denied. A file that ends in a partial line when the gate starts is not
+  repaired: the first record the gate writes is appended to that line.
 - `audit verify` accepts a gap in `seq`: records numbered 1, 2 and 8 verify as an intact chain.
 - A tool description that changes during a session is not re-checked. The gate takes each
   server's `tools/list` once, at session start, answers every later `tools/list` from that
@@ -663,7 +666,7 @@ The reasons the code sets in `data.reason` on a deny. Each deny carries exactly 
 | `approval_denied` | The approval was denied. Under an MCP client, the terminal channel also produces this when it consumes a client message (see [Approvals](https://github.com/bawbel/gate#approvals)) |
 | `approval_timeout` | No approval answer within `approval.timeout_seconds` |
 | `drift:suspended` | The server is suspended after tool-schema drift, or the `{server}` prefix names no configured server |
-| `audit_unavailable` | The gate could not write the audit record of a call it would have forwarded, so it did not forward it. Learning mode does the same |
+| `audit_unavailable` | The gate could not write the audit record of a call it would have forwarded, so it did not forward it. Learning mode does the same. After a failed write that could not be removed, every such call gets it until the gate is restarted |
 
 If the audit record of a call that the gate denies cannot be written, the denial keeps its own
 reason, nothing is forwarded, and the gate writes one line to stderr. That denial is not

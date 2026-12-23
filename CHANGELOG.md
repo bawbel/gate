@@ -54,6 +54,15 @@ itemized here; this file picks up from that baseline.
 
 ### Fixed
 
+- A write to the audit log that fails halfway no longer leaves a partial line (#229, DESIGN.md 8.6).
+  The gate removes the bytes it added, if the size of the file shows they are the only ones added,
+  and a line that was fully written when the file reported an error on close is removed too. If the
+  bytes cannot be removed or cannot be confirmed as its own, the gate writes no further record until
+  it is restarted, and every call it would forward is denied with `audit_unavailable`. Before this,
+  the next record was glued to the partial line, a call was forwarded with no readable record, and
+  `audit verify` failed at that line. A session whose writer has stopped now ends with one stderr
+  line, not a traceback. A file that already ends in a partial line when the gate starts is not
+  repaired.
 - A write to the audit log that fails no longer uses up a `seq`. `AuditWriter.append` used to
   raise the chain's `seq` before it wrote the line, so the next record that was written skipped
   a number.
