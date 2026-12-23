@@ -15,6 +15,7 @@ from typing import Any
 import yaml
 
 from bawbel_gate._const import REVIEW_STATUS_REVIEWED
+from bawbel_gate.policy.manifest import ManifestError, parse_manifest_text, read_manifest_text
 
 
 class HardenError(ValueError):
@@ -153,8 +154,11 @@ def apply_harden(
             applied=False,
         )
 
-    raw_text = manifest_path.read_text(encoding="utf-8")
-    raw = yaml.safe_load(raw_text)
+    try:
+        raw_text = read_manifest_text(manifest_path)
+        raw = parse_manifest_text(raw_text, manifest_path)
+    except ManifestError as exc:
+        raise HardenError(str(exc)) from None
     merged = merge_stanza(raw, stanza)
     diff = compute_diff(raw_text, merged, ave_id)
 

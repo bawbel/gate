@@ -13,6 +13,13 @@ itemized here; this file picks up from that baseline.
 
 ### Changed
 
+- A manifest that `serve`, `lint`, `verify` or `harden` refuses no longer has a value from the manifest
+  repeated in the error (#347). A schema error names the file, the field path and what the schema
+  expects, and shows a member name that the manifest chose as `<name>`. A YAML syntax error names the
+  file, the line, the column and the kind of error. A file that is not UTF-8 is refused without a
+  byte of it. `verify` and `harden` print a message and exit 1 for a manifest that is not valid YAML,
+  where they printed a traceback. The wording of `lint` schema errors changes with it: for example
+  `expected one of "allow", "approve", "deny"` replaces `'maybe' is not one of [...]`.
 - CI runs macOS and Windows on every push to `develop` and `main`, and on a pull request only with the label
   `full-matrix` (#333).
 - Windows (Python 3.12) is supported: its CI job passed on every run for two weeks (two runs were
