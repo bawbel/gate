@@ -248,6 +248,13 @@ servers:
   `SESSION_START` record as `upstream_env`, and `bawbel-gate posture` reports them. No value
   is written to the audit log, to stderr or to the posture report.
 
+  Proxy and certificate variables (`HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, `SSL_CERT_FILE`,
+  and `NODE_EXTRA_CA_CERTS`) are not in the baseline. An upstream that needs a company proxy or
+  a private certificate authority therefore starts and completes its handshake, then fails on
+  its first network call; the stderr line pointing to `environment.allow` is written only when
+  a handshake fails, so it does not appear. List the names that upstream needs under
+  `environment.allow`.
+
 ### 2. Point your MCP client at the gate
 
 Replace the upstream server entries in the client config with one entry for the gate:
