@@ -927,6 +927,11 @@ holds no record of the outcome.
 2. **Learning mode follows the same rule.** No record, no forward. A call whose record
    cannot be written is denied with `audit_unavailable`, although learning mode enforces
    nothing else.
+3. **A denied call whose record cannot be written stays denied.** If the write of the
+   `CALL_DECIDED` record of a call the gate denies fails, the denial stands. The host gets
+   the denial with its own reason, which is not changed to `audit_unavailable`, because the
+   call was not going to be forwarded. Nothing is forwarded, and the gate writes one line to
+   stderr. The denial is not itself recorded.
 
 Later work, out of scope here and not decided by this paragraph:
 
@@ -952,6 +957,8 @@ What the implementation PR tests first, as property tests committed before the c
   denial;
 - the same in learning mode;
 - a denied call writes one record and is not forwarded;
+- if the writer raises for a denied call, the host gets that denial with its own reason, the
+  upstream receives nothing, one line goes to stderr, and the log holds no record of it;
 - the Hub's counters and the posture tally for a replayed log are the same as before.
 
 Chain head is printed at `SESSION_END` and can be anchored externally (git note,
