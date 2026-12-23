@@ -50,8 +50,10 @@ class AuditWriter:
     def append(self, event: dict[str, Any]) -> str:
         """Write one audit record, return its hash."""
         with self._lock:
-            self._chain.seq += 1
-            record: dict[str, Any] = {"seq": self._chain.seq, **event}
+            # The chain state moves only after the line is written. A write that fails leaves
+            # the next record to take this seq, so the file never skips a number (DESIGN.md 8.6).
+            seq = self._chain.seq + 1
+            record: dict[str, Any] = {"seq": seq, **event}
             record_without_hash = {k: v for k, v in record.items() if k != "hash"}
             record_without_hash["prev"] = self._chain.prev
             digest = _compute_hash(record_without_hash, self._chain.prev)
@@ -60,6 +62,7 @@ class AuditWriter:
             line = json.dumps(record, sort_keys=False, separators=(",", ":"), ensure_ascii=False)
             with self._path.open("a", encoding="utf-8") as fh:
                 fh.write(line + "\n")
+            self._chain.seq = seq
             self._chain.prev = digest
             return digest
 
