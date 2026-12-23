@@ -232,6 +232,14 @@ servers:
     allow: [GITHUB_TOKEN]
   ```
 
+  A server that has to go through a company proxy, or to trust a private certificate
+  authority, may also need `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, `SSL_CERT_FILE` or
+  `NODE_EXTRA_CA_CERTS`. None of them is in the baseline, so list each one the server reads
+  under `environment.allow` and set it in the gate's environment. Without them the server can
+  start, complete its handshake and then fail on its first network call. The gate writes no
+  warning for that failure, because the stderr line that names `environment.allow` is written
+  only when a handshake fails.
+
   A name that is not set in the gate's environment is not passed, and the gate writes one
   stderr line for it that names the server and the variable. It never prints a value. The
   manifest holds names and no value, there is no wildcard, and there is no option to inherit
