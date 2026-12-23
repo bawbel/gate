@@ -229,7 +229,10 @@ item 3), and each upstream receives only the ones its manifest names.
 1. **Baseline.** A short fixed list of variables that most programs need to start, kept in
    one place in the code, each passed when it is set in the gate's environment. On POSIX:
    `PATH`, `HOME`, `LANG`, `LC_ALL` and `TMPDIR`. On Windows: `PATH`, `PATHEXT`,
-   `SYSTEMROOT`, `COMSPEC`, `TEMP` and `TMP`. Both lists are to be proven by the
+   `SYSTEMROOT`, `COMSPEC`, `TEMP`, `TMP`, `APPDATA`, `LOCALAPPDATA`, `USERPROFILE`,
+   `HOMEDRIVE`, `HOMEPATH`, `SYSTEMDRIVE`, `PROCESSOR_ARCHITECTURE` and `USERNAME`. The
+   Windows list is the default list of the official MCP Python SDK (mcp 2.3.0,
+   `mcp.client.stdio`) plus `COMSPEC` and `TMP`. Both lists are to be proven by the
    implementation PR on Linux, macOS and Windows CI with real stdio servers. That PR carries
    the `full-matrix` label so that the macOS and Windows jobs run.
 2. **Declared names.** `environment.allow` is a list of variable names. A name matches
