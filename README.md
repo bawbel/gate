@@ -43,6 +43,13 @@ form asks which step you reached and how long it took. Nothing is collected beyo
 
 ## Status: 0.2.0rc1 (pre-release)
 
+> **This page describes unreleased code.** `environment.allow` is not in 0.2.0rc1 or 0.1.0.
+> Those versions pass the gate's whole environment to every upstream server, and refuse a
+> manifest that has an `environment` member.
+> If you installed one of them, follow the README of that version:
+> [0.2.0rc1](https://github.com/bawbel/gate/blob/v0.2.0rc1/README.md),
+> [0.1.0](https://github.com/bawbel/gate/blob/v0.1.0/README.md).
+
 The enforcement core (policy engine, taint tracking, trifecta invariant, audit chain),
 integrity pinning, learning mode, and the embedded console are implemented. The bawbel-hub
 server is experimental ([docs/HUB.md](https://github.com/bawbel/gate/blob/main/docs/HUB.md)).
@@ -194,6 +201,8 @@ gh run view <run-id> --repo bawbel/gate --json jobs --jq '.jobs[] | [.name, .con
 
 ### 1. Write gate.yaml
 
+> **Unreleased:** `environment.allow` is not in 0.2.0rc1 or 0.1.0, which pass the gate's whole environment to every upstream server. For those versions, see the README of [0.2.0rc1](https://github.com/bawbel/gate/blob/v0.2.0rc1/README.md) or [0.1.0](https://github.com/bawbel/gate/blob/v0.1.0/README.md).
+
 ```yaml
 schema: bawbel/gate-config/v1    # exact string, required
 # absolute path; the directory must already exist
@@ -248,6 +257,13 @@ servers:
   `SESSION_START` record as `upstream_env`, and `bawbel-gate posture` reports them. No value
   is written to the audit log, to stderr or to the posture report.
 
+  Proxy and certificate variables (`HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, `SSL_CERT_FILE`,
+  and `NODE_EXTRA_CA_CERTS`) are not in the baseline. An upstream that needs a company proxy or
+  a private certificate authority therefore starts and completes its handshake, then fails on
+  its first network call; the stderr line pointing to `environment.allow` is written only when
+  a handshake fails, so it does not appear. List the names that upstream needs under
+  `environment.allow`.
+
 ### 2. Point your MCP client at the gate
 
 Replace the upstream server entries in the client config with one entry for the gate:
@@ -268,6 +284,8 @@ Remove the direct entries for the upstream servers. A host that can reach a serv
 directly bypasses the gate (DESIGN.md 10, item 3).
 
 ### 3. Learn: record what the agent does
+
+> **Unreleased:** the manifest below has an `environment` member, which 0.2.0rc1 and 0.1.0 refuse: `serve` and `serve --learn` exit 1. For those versions, see the README of [0.2.0rc1](https://github.com/bawbel/gate/blob/v0.2.0rc1/README.md) or [0.1.0](https://github.com/bawbel/gate/blob/v0.1.0/README.md).
 
 Learning mode forwards every call, enforces nothing, and still writes the audit chain.
 
