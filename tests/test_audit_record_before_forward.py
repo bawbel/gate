@@ -24,7 +24,7 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from bawbel_gate._const import JSONRPC_DENY_CODE
+from bawbel_gate._const import JSONRPC_DENY_CODE, JSONRPC_METHOD_NOT_FOUND
 from bawbel_gate.audit.writer import AuditWriter, verify_chain
 from bawbel_gate.hub.ingest import process_batch
 from bawbel_gate.hub.store import FleetStore
@@ -239,6 +239,23 @@ class TestAnyFailureToMakeTheRecordIsNoRecord:
         assert _reason(run.responses[2]) != UNAVAILABLE
         assert run.received == [] and run.decided == []
         assert len(run.audit_lines) == 1 and EXC_TEXT not in run.stderr
+
+
+class TestLearningModeDoesNotRecordACallItCannotForward:
+    """Learning mode forwards everything to a server it has. A call to a server it does not have
+    used to raise KeyError and end the gate. With the record first, it would also have left an
+    `allow` record for a call that was never forwarded."""
+
+    def test_a_call_to_a_server_that_is_not_configured_gets_an_error_and_no_record(self, tmp_path):
+        run = _session(tmp_path, [("nosuch__get_file", {"n": 1})], mode="learn")
+        assert run.responses[2]["error"]["code"] == JSONRPC_METHOD_NOT_FOUND
+        assert run.decided == [] and run.received == []
+
+    def test_the_session_goes_on_to_the_next_call(self, tmp_path):
+        calls = [("nosuch__get_file", {"n": 1}), ("files__get_file", {"n": 2})]
+        run = _session(tmp_path, calls, mode="learn")
+        assert "result" in run.responses[3]
+        assert [d["args_sha256"] for d in run.decided] == [_hash_args({"n": 2})]
 
 
 class TestAWriteThatFailsDoesNotUseASeq:
