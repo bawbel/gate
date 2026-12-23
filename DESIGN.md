@@ -216,10 +216,9 @@ before returning it.
 
 ### 3.4 Upstream process environment
 
-**Implementation status: specified, not implemented.** Tracked in
-[#231](https://github.com/bawbel/gate/issues/231). This subsection is a behaviour change:
-until it is implemented an upstream server starts with the gate's whole environment. Points
-1, 4 and 5 were open and are settled by the maintainer's decision of 2026-12-18.
+**Implementation status: implemented.** Tracked in
+[#231](https://github.com/bawbel/gate/issues/231). Points 1, 4 and 5 were open and are
+settled by the maintainer's decision of 2026-12-18.
 
 The environment an upstream process starts with is built, not inherited. It is the baseline
 below plus each name in the manifest's `environment.allow` (4.2) that is set in the gate's own
@@ -866,9 +865,8 @@ the variable names that server was started with (3.4): the names the gate actual
 baseline included. It reads them from the audit log, from the `upstream_env` member of the
 `SESSION_START` record (8.6), and uses the last such record in the log. `posture` keeps
 `--audit-log` as its only input and reads no manifest. It reports names and never values. A
-log with no `upstream_env` has nothing to report here. **Implementation status: specified,
-not implemented.** Today `posture` takes an audit log and no manifest, and reports no
-environment.
+log with no `upstream_env` has nothing to report here. **Implementation status:
+implemented.**
 
 ### 8.6 Audit log
 
@@ -917,8 +915,8 @@ The records the gate writes are of five event types: `SESSION_START` (with
 `stored_hash`, `current_hash`), `SESSION_CLEAR` (the `clear` command) and `SESSION_END`.
 The other event names in the events table of section 6 are not written.
 
-**`upstream_env` in `SESSION_START`.** Implementation status: specified, not implemented
-(3.4, tracked in [#231](https://github.com/bawbel/gate/issues/231)). `SESSION_START` gains
+**`upstream_env` in `SESSION_START`.** Implementation status: implemented (3.4, tracked in
+[#231](https://github.com/bawbel/gate/issues/231)). `SESSION_START` gains
 the member `upstream_env`: an object from server name to the list of variable names the gate
 actually passed to that upstream, baseline included, each name once, sorted by Unicode code
 point. A name that was not set in the gate's environment, and so not passed, is not listed.
@@ -1016,8 +1014,7 @@ Stated plainly; these go in public docs, not only here.
 3. **The gate trusts the host's routing.** A host that calls upstream servers directly
    bypasses everything. Deployment guidance: upstream server credentials live only in
    the gate's environment, so direct connection fails auth. Each upstream receives the
-   baseline and the names its manifest lists in `environment.allow` (3.4, specified, not
-   implemented), and nothing else.
+   baseline and the names its manifest lists in `environment.allow` (3.4), and nothing else.
 4. **Approval quality is human quality.** The gate makes the decision point explicit
    and informed; it cannot make it wise.
 5. **Covert channels below guard thresholds remain.** Byte caps and secret scanning
