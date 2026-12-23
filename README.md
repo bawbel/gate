@@ -585,8 +585,11 @@ request that added this section.
 - The gate enforces on the traffic routed through it. It does not confine an agent that has
   another route to the same actions: a shell, direct network access, or another MCP
   configuration.
-- The audit record of a call is written after the call is forwarded. If the write fails, the
-  error is raised in the proxy loop and the call has already reached the server.
+- The audit record of a call is written before the call is forwarded, and a call whose record
+  cannot be written is denied with `audit_unavailable`. The record of an allowed call says the
+  gate decided to forward it. It does not say that the server received the call or that the
+  call succeeded, because the log holds no record of the outcome. The writer does not call
+  `fsync`.
 - `audit verify` accepts a gap in `seq`: records numbered 1, 2 and 8 verify as an intact chain.
 - A tool description that changes during a session is not re-checked. The gate takes each
   server's `tools/list` once, at session start, answers every later `tools/list` from that
@@ -660,6 +663,11 @@ The reasons the code sets in `data.reason` on a deny. Each deny carries exactly 
 | `approval_denied` | The approval was denied. Under an MCP client, the terminal channel also produces this when it consumes a client message (see [Approvals](https://github.com/bawbel/gate#approvals)) |
 | `approval_timeout` | No approval answer within `approval.timeout_seconds` |
 | `drift:suspended` | The server is suspended after tool-schema drift, or the `{server}` prefix names no configured server |
+| `audit_unavailable` | The gate could not write the audit record of a call it would have forwarded, so it did not forward it. Learning mode does the same |
+
+If the audit record of a call that the gate denies cannot be written, the denial keeps its own
+reason, nothing is forwarded, and the gate writes one line to stderr. That denial is not
+recorded.
 
 `trifecta_third_leg` is the reason on an `approve` decision, not on a deny. If that
 approval is denied or times out, the deny carries `approval_denied` or
@@ -721,8 +729,7 @@ list above against the imports in `src/`.
 the model's prompts or replies.
 - No mode in which an allow is the default: a tool with no grant, a failed condition and an
   approval timeout are denies. No configurable trifecta bypass, no "trust this server fully"
-  toggle. The audit record of a call is written after the call is forwarded (see Known
-  limits).
+  toggle. A call whose audit record cannot be written is denied (see Known limits).
 - No inbound connections to gates, ever, in any deployment shape.
 - No argument payloads in the audit log. Records carry `args_sha256`. Learning-mode
   observations are a separate file (Usage, step 3).
