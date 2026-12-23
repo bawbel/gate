@@ -480,6 +480,11 @@ write the log cannot rewrite, and compare against it. Record the record count wi
 an emptied log is shown only by the head or the count. [SECURITY.md](https://github.com/bawbel/gate/blob/main/SECURITY.md#limits-of-the-audit-chain)
 lists what the chain does not show.
 
+[`tests/fixtures/audit-tamper`](https://github.com/bawbel/gate/tree/main/tests/fixtures/audit-tamper)
+holds a valid log and seven altered copies, with the result `audit verify` gives for each.
+It reports three of the seven and passes four: records cut off the end, an emptied file, a
+rewritten log, and an older copy put back.
+
 `audit verify` prints the record count and the file name, not the head. Read the head from
 the log with `audit tail`:
 
