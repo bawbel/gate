@@ -101,11 +101,14 @@ def _feed(
                 assert time.monotonic() < deadline, "the gate was not ready after 30 seconds"
                 time.sleep(0.05)
             for piece, pause in chunks:
-                proc.stdin.write(piece)
-                proc.stdin.flush()
+                # A gate that has already refused the preface has closed its standard input.
+                with contextlib.suppress(OSError):
+                    proc.stdin.write(piece)
+                    proc.stdin.flush()
                 time.sleep(pause)
             if close_stdin:
-                proc.stdin.close()
+                with contextlib.suppress(OSError):
+                    proc.stdin.close()
             with contextlib.suppress(subprocess.TimeoutExpired):
                 proc.wait(timeout=ENDS_ITSELF)
         finally:
