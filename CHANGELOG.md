@@ -11,6 +11,13 @@ itemized here; this file picks up from that baseline.
 
 ## [Unreleased]
 
+## [0.2.0rc2] - 2026-12-24
+
+Two behaviour changes for anyone upgrading from 0.2.0rc1: an upstream server no longer
+inherits the gate's environment, and a call whose audit record cannot be written is denied.
+Both are described below, with the manifest change the first one needs. A third is that an
+upstream that fails no longer ends the gate.
+
 ### Changed
 
 - **Behaviour change:** an upstream that fails no longer ends the gate (#375, DESIGN.md 3.3). A
@@ -46,6 +53,9 @@ itemized here; this file picks up from that baseline.
 - The README installs `bawbel-gate` with `pipx`, then `uv tool`, then `pip` inside a virtualenv, because `pip install`
   stops with `externally-managed-environment` on a Python that the operating system manages. It says that the MCP client needs
   `bawbel-gate` on its `PATH`, and that the gate does not sandbox the servers it starts.
+- The README says that a server behind a company proxy or a private certificate authority may also need
+  `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, `SSL_CERT_FILE` or `NODE_EXTRA_CA_CERTS`, which are not in the baseline,
+  and that without them the server can start and then fail on its first network call (#360, #362).
 - **Behaviour change:** an upstream server no longer inherits the gate's environment (#231).
   It starts with a short baseline plus the names its manifest lists under the new
   `environment.allow`, and nothing else. The baseline is `PATH`, `HOME`, `LANG`, `LC_ALL` and
@@ -80,6 +90,7 @@ itemized here; this file picks up from that baseline.
 
 ### Fixed
 
+- `scripts/manual_test.sh`, step A-01, accepts a pre-release build and honours `PYTHON` (#335, #336).
 - A write to the audit log that fails halfway no longer leaves a partial line (#229, DESIGN.md 8.6).
   The gate removes the bytes it added, if the size of the file shows they are the only ones added,
   and a line that was fully written when the file reported an error on close is removed too. If the
@@ -242,6 +253,7 @@ First release on PyPI: `pip install bawbel-gate`.
   ruleset: required signed commits, required PR review) hygiene that was
   previously either aspirational or entirely absent.
 
-[Unreleased]: https://github.com/bawbel/gate/compare/v0.2.0rc1...HEAD
+[Unreleased]: https://github.com/bawbel/gate/compare/v0.2.0rc2...HEAD
+[0.2.0rc2]: https://github.com/bawbel/gate/compare/v0.2.0rc1...v0.2.0rc2
 [0.2.0rc1]: https://github.com/bawbel/gate/compare/v0.1.0...v0.2.0rc1
 [0.1.0]: https://github.com/bawbel/gate/releases/tag/v0.1.0
