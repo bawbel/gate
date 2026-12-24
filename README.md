@@ -434,10 +434,8 @@ bawbel-gate harden --ave AVE-2026-00041 \
 ```
 
 `harden` reads the mitigations file that is packaged with `bawbel-gate`, from any directory.
-`--mitigations PATH` reads another file. In 0.2.0rc1 the file is not in the package and the
-default is read from the current directory: pass `--mitigations PATH`, or run from a clone.
-Stanzas whose `review_status` is not `reviewed` are refused unless `--allow-unreviewed` is
-passed.
+`--mitigations PATH` reads another file. Stanzas whose `review_status` is not `reviewed` are
+refused unless `--allow-unreviewed` is passed.
 
 ### 6. Enforce
 
