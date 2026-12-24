@@ -13,6 +13,19 @@ itemized here; this file picks up from that baseline.
 
 ### Changed
 
+- **Behaviour change:** an upstream that fails no longer ends the gate (#375, DESIGN.md 3.3). A
+  server whose command cannot be found, that exits, that closes one of its pipes, that writes
+  output that is not text, or whose `tools/list` result has no list of tools is suspended, and the
+  other servers keep working. The gate writes one stderr line that names the server and the
+  reason, and nothing the server wrote. When the server was started and its manifest has no
+  `environment` member, the `environment.allow` line follows. A call to a suspended server is
+  denied with the new reason `upstream_unavailable`, and recorded as a denial. If the server fails
+  while the gate waits for the answer to a call, the host gets an error for that call (code
+  `-32031`, reason `upstream_unavailable`, message `bawbel-gate: upstream unavailable; the call may
+  have reached the server`), and the `CALL_DECIDED` record of the call stays as written. The gate
+  does not restart a failed server. Learning mode follows the same rules. Before, each of these
+  ended `serve` with a traceback, or with no message for a closed pipe. There is no time limit on an
+  upstream: one that stays up and never answers still holds the gate.
 - A manifest that `serve`, `lint`, `verify` or `harden` refuses no longer has a value from the manifest
   repeated in the error (#347). A schema error names the file, the field path and what the schema
   expects, and shows a member name that the manifest chose as `<name>`. A YAML syntax error names the

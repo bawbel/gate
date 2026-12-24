@@ -133,3 +133,12 @@ def test_the_deny_reasons_table_lists_audit_unavailable_as_the_code_sets_it():
     assert REASON_AUDIT_UNAVAILABLE in reasons
     flat = " ".join(table.split())
     assert "keeps its own reason" in flat, "a denied call whose record fails is not relabelled"
+
+
+def test_the_deny_reasons_table_lists_upstream_unavailable_as_the_code_sets_it():
+    from bawbel_gate._const import REASON_UPSTREAM_UNAVAILABLE
+
+    table = _section("Deny reasons")
+    reasons = re.findall(r"^\| `([^`]+)` \|", table, re.M)
+    assert REASON_UPSTREAM_UNAVAILABLE in reasons
+    assert "the call may have reached the server" in " ".join(table.split())
