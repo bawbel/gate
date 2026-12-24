@@ -469,25 +469,24 @@ def verify(tools_json: Path, manifest_file: Path, accept: bool) -> None:
               help="Proceed even if the stanza review_status is not 'reviewed'.")
 @click.option(
     "--mitigations",
-    default="mitigations/ave-mitigations.json",
+    default=None,
     type=click.Path(path_type=Path),
-    help="Path to ave-mitigations.json.",
-    show_default=True,
+    help="Path to ave-mitigations.json. Default: the file packaged with bawbel-gate.",
 )
 @click.option("--write", is_flag=True, default=False,
               help="Write the merged manifest back to --manifest.")
 def harden(
     ave_id: str, manifest: Path | None, allow_unreviewed: bool,
-    mitigations: Path, write: bool,
+    mitigations: Path | None, write: bool,
 ) -> None:
     """Merge an AVE mitigation stanza into a capability manifest. See DESIGN.md 11.5."""
-    from bawbel_gate.integrity.harden import apply_harden, HardenError
+    from bawbel_gate.integrity.harden import apply_harden, default_mitigations_path, HardenError
 
     try:
         result = apply_harden(
             ave_id=ave_id,
             manifest_path=manifest,
-            mitigations_path=mitigations,
+            mitigations_path=mitigations if mitigations is not None else default_mitigations_path(),
             allow_unreviewed=allow_unreviewed,
             write=write,
         )

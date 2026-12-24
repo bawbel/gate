@@ -14,7 +14,7 @@ from typing import Any
 
 import yaml
 
-from bawbel_gate._const import REVIEW_STATUS_REVIEWED
+from bawbel_gate._const import MITIGATIONS_DIR_NAME, MITIGATIONS_FILE_NAME, REVIEW_STATUS_REVIEWED
 from bawbel_gate.policy.manifest import ManifestError, parse_manifest_text, read_manifest_text
 
 
@@ -29,6 +29,20 @@ class HardenResult:
     diff: str
     review_status: str
     applied: bool
+
+
+def default_mitigations_path() -> Path:
+    """The mitigations file that comes with the gate (DESIGN.md 9.1, 11.5).
+
+    A wheel holds it in the package, at `bawbel_gate/mitigations/` (pyproject.toml, force-include).
+    A checkout imports the package from `src/`, which has no such directory, so the file at the
+    root of the repository is used, as _schemas.py does for the schemas.
+    """
+    package_dir = Path(__file__).resolve().parent.parent
+    packaged = package_dir / MITIGATIONS_DIR_NAME / MITIGATIONS_FILE_NAME
+    if packaged.is_file():
+        return packaged
+    return package_dir.parent.parent / MITIGATIONS_DIR_NAME / MITIGATIONS_FILE_NAME
 
 
 def load_ave_mitigations(mitigations_path: Path) -> dict[str, Any]:

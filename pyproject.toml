@@ -95,6 +95,9 @@ packages = ["src/bawbel_gate"]
 # real `pip install bawbel-gate` has them; a plain `packages` entry only
 # ships src/bawbel_gate, and schemas/ lives at the repo root, not under it.
 "schemas" = "bawbel_gate/schemas"
+# The gate's own mitigations file, which `harden` reads by default (integrity/harden.py), for the
+# same reason: it lives at the repo root, and without this line the wheel does not have it (#369).
+"mitigations" = "bawbel_gate/mitigations"
 
 [tool.hatch.build.targets.sdist]
 # only-include is a strict allowlist (unlike include/exclude, which only filter
