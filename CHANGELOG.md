@@ -20,6 +20,12 @@ itemized here; this file picks up from that baseline.
   byte of it. `verify` and `harden` print a message and exit 1 for a manifest that is not valid YAML,
   where they printed a traceback. The wording of `lint` schema errors changes with it: for example
   `expected one of "allow", "approve", "deny"` replaces `'maybe' is not one of [...]`.
+- `bawbel-gate harden` reads the mitigations file that is packaged with `bawbel-gate` by default, so it
+  works after `pip install` from any directory (#369). In 0.2.0rc1 the file is not in the wheel and the
+  default is a path in the current directory, so `harden` ends with `mitigations file not found:
+  mitigations/ave-mitigations.json` outside a clone. `--mitigations PATH` still overrides the default.
+  A project that keeps its own `mitigations/ave-mitigations.json` in the working directory and relies on
+  the old default now has to pass that path with `--mitigations`.
 - CI runs macOS and Windows on every push to `develop` and `main`, and on a pull request only with the label
   `full-matrix` (#333).
 - Windows (Python 3.12) is supported: its CI job passed on every run for two weeks (two runs were
