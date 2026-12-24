@@ -64,6 +64,20 @@ itemized here; this file picks up from that baseline.
   log holds no record of the outcome. A record written by this version can therefore exist for
   a call that never reached the server. `audit verify`, the Hub's counters and `posture` are
   unchanged: they read the same record.
+- A host that speaks HTTP/2 on the gate's standard input, and a server that answers `initialize`
+  with `-32022`, now get a message (#378, DESIGN.md 3.3). If the first line that is not blank on
+  standard input is `PRI * HTTP/2.0`, the first line of the HTTP/2 connection preface, `serve`
+  writes one stderr line that says the client needs MCP over HTTP/2, which this version does not
+  support, writes nothing to stdout, and exits with status 1. The line is checked as bytes, before
+  it is decoded, so the `SETTINGS` frame that follows the preface does not hide it where standard
+  input decodes strictly (for example `en_US.UTF-8`), and only the first line counts. Before, the
+  gate printed a `parse_error` warning for each line and waited, or, with a strict standard
+  input, ended with a `UnicodeDecodeError` traceback. A server that answers `initialize` with error
+  `-32022` is suspended with one stderr line that names the versions it lists in
+  `error.data.supported` (only entries of the form `YYYY-MM-DD`, at most eight, and nothing else it
+  wrote), and without the `environment.allow` line. Before, the line said only `initialize
+  failed`, and for a manifest with no `environment` member the environment line followed, which was
+  not the cause. The gate does not retry with another version.
 
 ### Fixed
 
