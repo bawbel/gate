@@ -108,7 +108,7 @@ def _close_output_and_wait() -> None:
 
 
 def _wait_then_exit() -> None:
-    """Stay up for HOLD_SECONDS, then end without flushing a closed stream (that prints to stderr)."""
+    """Stay up for HOLD_SECONDS, then end without flushing a closed stream (it prints to stderr)."""
     time.sleep(HOLD_SECONDS)
     os._exit(0)
 

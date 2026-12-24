@@ -1,4 +1,4 @@
-"""Issue #375: an upstream that fails does not end the gate. See DESIGN.md 3.3, "An upstream that fails".
+"""Issue #375: an upstream that fails does not end the gate (DESIGN.md 3.3).
 
 Every run has a second, working upstream next to the failing one, listed before it and after it.
 The failing upstream is tests/fixtures/flaky_upstream_server.py, one mode per failure. The
@@ -26,7 +26,7 @@ import pytest
 from bawbel_gate._const import JSONRPC_DENY_CODE
 from bawbel_gate.audit.writer import verify_chain
 from bawbel_gate.mux.config import ApprovalConfig, GateConfig, ServerConfig
-from bawbel_gate.mux.proxy import _hash_args, run_enforce, run_learn
+from bawbel_gate.mux.proxy import _hash_args, _send_and_recv, run_enforce, run_learn
 from bawbel_gate.policy.manifest import ManifestError
 from tests.fixtures.flaky_upstream_server import NOISE
 from tests.proxy_harness import empty_console_state
@@ -84,7 +84,7 @@ class Outcome:
         return [r for r in self.records if r["event"] == "CALL_DECIDED" and r["server"] == server]
 
     def named(self) -> list[str]:
-        """The stderr lines that name the failing server `bad`, not counting what it wrote itself."""
+        """The stderr lines that name the failing server `bad`, not what it wrote itself."""
         return [line for line in self.stderr.splitlines() if "upstream bad:" in line]
 
     def tool_names(self) -> list[str]:
@@ -155,7 +155,8 @@ def _run(
         err.flush()
         err.seek(0)
         stderr = err.read()
-    responses = {json.loads(line)["id"]: json.loads(line) for line in host_out.getvalue().splitlines()}
+    sent = [json.loads(line) for line in host_out.getvalue().splitlines()]
+    responses = {message["id"]: message for message in sent}
     log = tmp_path / "audit.jsonl"
     records = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
     starts_file = tmp_path / "bad.starts"
@@ -234,6 +235,9 @@ class TestAnUpstreamThatFailsAtStartIsSuspendedAndTheOthersWork:
     def test_the_session_lists_the_server_as_suspended(self, at_start):
         assert at_start.session.suspended == {"bad"}
 
+    def test_the_failed_upstream_is_not_started_again_by_the_calls_that_follow(self, at_start):
+        assert at_start.starts == (0 if at_start.mode == "not_found" else 1)
+
     def test_session_start_names_the_environment_only_of_a_server_that_was_started(self, at_start):
         session_start = next(r for r in at_start.records if r["event"] == "SESSION_START")
         started = "bad" in session_start["upstream_env"]
@@ -308,18 +312,12 @@ class TestAnUpstreamThatFailsDuringACall:
             "only the good server answered; the failed server's provenance class is not added"
         )
 
+    def test_the_failed_upstream_is_not_started_again_by_the_call_that_follows(self, during_a_call):
+        assert during_a_call.starts == 1
+
     def test_the_tools_list_is_not_rebuilt_during_the_session(self, during_a_call):
         names = sorted(tool["name"] for tool in during_a_call.responses[14]["result"]["tools"])
         assert names == ["bad__echo", "good__echo"]
-
-
-class TestNoAutomaticRestart:
-    @pytest.mark.parametrize("mode", [m for m in {**AT_START, **DURING_A_CALL} if m != "not_found"])
-    def test_a_failed_upstream_is_started_once_and_never_again(self, tmp_path, mode):
-        outcome = _run(tmp_path, mode, bad_first=True)
-
-        assert outcome.starts == 1, "the process was started again after it failed"
-        assert outcome.responses[12]["error"]["data"]["reason"] == UNAVAILABLE
 
 
 class TestLearningModeFollowsTheSameRules:
@@ -341,6 +339,23 @@ class TestLearningModeFollowsTheSameRules:
         assert lines[0].endswith(expected), lines[0]
         assert "Traceback" not in learning_mode.stderr
         assert NOISE not in learning_mode.everything()
+
+
+class TestWhatIsNotAnUpstreamFailure:
+    def test_a_message_the_pipe_cannot_encode_is_not_blamed_on_the_upstream(self):
+        class Pipe:
+            def write(self, text):
+                raise UnicodeEncodeError("charmap", text, 0, 1, "character maps to <undefined>")
+
+            def flush(self):
+                pass
+
+        class Proc:
+            stdin = Pipe()
+            stdout = io.StringIO()
+
+        with pytest.raises(UnicodeEncodeError):
+            _send_and_recv(Proc(), "bad", {"jsonrpc": "2.0", "id": 3, "method": "tools/call"})
 
 
 class TestControlsThatDoNotChange:
