@@ -37,6 +37,9 @@ import time
 
 NOISE = "UPSTREAM-NOISE-MUST-NOT-REACH-THE-HOST"
 EXIT_STATUS = 3
+# Bytes that do not decode as UTF-8, nor as cp1252, which is the encoding of a pipe on Windows. The
+# gate reads an upstream with the locale's encoding, and 0xFF, 0xFE and 0xFD alone are valid cp1252.
+NOT_TEXT = b"\x81\xff\xfe\xfd"
 HOLD_SECONDS = 2.0  # longer than the gate waits to see whether a process has exited
 TOOLS = [{"name": "echo", "description": "Return the text.", "inputSchema": {"type": "object"}}]
 
@@ -65,7 +68,7 @@ def main() -> None:
                 _write_text(NOISE + "\n")
                 sys.exit(EXIT_STATUS)
             if mode == "binary_then_exit":
-                _write_bytes(b"\xff\xfe\xfd " + NOISE.encode() + b"\n")
+                _write_bytes(NOT_TEXT + b" " + NOISE.encode() + b"\n")
                 sys.exit(EXIT_STATUS)
             _send({
                 "jsonrpc": "2.0", "id": request_id,
@@ -95,7 +98,7 @@ def main() -> None:
                 _write_text(NOISE + "\n")
                 sys.exit(EXIT_STATUS)
             if mode == "binary_on_call_then_exit":
-                _write_bytes(b"\xff\xfe\xfd " + NOISE.encode() + b"\n")
+                _write_bytes(NOT_TEXT + b" " + NOISE.encode() + b"\n")
                 sys.exit(EXIT_STATUS)
             text = message.get("params", {}).get("arguments", {}).get("text", "")
             _send({"jsonrpc": "2.0", "id": request_id,
