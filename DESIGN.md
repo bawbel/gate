@@ -183,6 +183,17 @@ Host to gate:
 | Any other request: `resources/*`, `prompts/*`, `completion/complete`, `logging/setLevel`, `ping` | JSON-RPC `-32601`. Not forwarded. |
 | Notification (no `id`) | Dropped. Not forwarded, not answered. |
 
+**A host that speaks HTTP/2.** The gate speaks newline-delimited JSON-RPC on its standard
+input and output, and nothing else. If the first line that is not blank is `PRI * HTTP/2.0`,
+the first line of the HTTP/2 client connection preface (RFC 9113, 3.4), the gate writes one
+line to stderr, `bawbel-gate: this client needs MCP over HTTP/2, which this version of the
+gate does not support`, writes nothing to stdout, stops the servers it started as it does at
+the end of any session, and `serve` exits with status 1. The line is checked as bytes, before
+it is decoded, because the client sends a `SETTINGS` frame with the preface and its bytes are
+not text. Only the first line counts: a line `PRI * HTTP/2.0` that comes after any other line
+is a line that is not JSON, and is dropped with a warning as for any such line. Learning mode
+follows the same rule. The gate has started its servers by the time it reads the host.
+
 Gate to upstream: during `VERIFY`, for each server in turn, `initialize`, then
 `notifications/initialized`, then `tools/list`. After `VERIFY`, `tools/call` for calls
 that resolve to `allow` or to a granted `approve`. The only other messages the gate
@@ -197,6 +208,17 @@ object, the server is suspended (6.2): the gate sends it no `notifications/initi
 no `tools/list`, its tools are omitted from the merged `tools/list` (3.2), and in enforce
 mode a `tools/call` to it is denied. The gate writes one line naming the server to stderr.
 It repeats none of the upstream's error text on stdout or stderr.
+
+An error with the code `-32022` (UnsupportedProtocolVersion; MCP 2026-07-28, basic/versioning)
+means that the server does not support the protocol version the gate sent. The server is
+suspended in the same way, and the line is `upstream NAME: does not support MCP version V
+(error -32022; it supports A, B), server suspended`. V is the version the gate sent. A and B are
+the entries of `error.data.supported` that are strings of the form `YYYY-MM-DD`, at most eight,
+in the order the server gave them. If there is none, `it did not say which versions it
+supports` takes the place of `it supports A, B`. Nothing else the upstream wrote is repeated.
+The line of 3.4 point 8 is not written, because a variable is not the cause. The gate does not
+send `initialize` again with another version. A call to the server is denied with the reason
+`drift:suspended`, as for any server whose `initialize` was answered with an error.
 
 Upstream to gate: after each request, the gate reads until the response whose `id`
 matches the request in value and type.
