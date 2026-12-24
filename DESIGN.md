@@ -966,7 +966,7 @@ Later work, out of scope here and not decided by this paragraph:
   between the request and the record.
 - **A partial last line at start.** If the file the gate resumes ends without a newline,
   for example after the gate was stopped in the middle of a write, what the gate does with
-  that line is not decided here.
+  that line is not decided here. The proposal below compares two ways and recommends one.
 
 What the implementation PR tests first, as property tests committed before the code
 (CONTRIBUTING.md, "Property test before implementation"). None is written here:
@@ -989,6 +989,93 @@ What the implementation PR tests first, as property tests committed before the c
 - an error on close after the whole line was written is a failed write: the line is removed,
   the call is denied, and `audit verify` accepts the file;
 - the Hub's counters and the posture tally for a replayed log are the same as before.
+
+**Proposal, not decided: an audit file that ends in a partial line at start.** Implementation
+status: proposal. Tracked in [#373](https://github.com/bawbel/gate/issues/373). Nothing in this
+block is in force until the maintainer decides. It compares two ways of closing the gap that
+point 4 leaves, for the operator and for someone who audits the log, and recommends one.
+
+*The case.* When the gate starts, the file named by `audit_log` is not empty and does not end
+in a newline. That happens when the gate was stopped in the middle of a write (`SIGKILL`, a
+power loss), and after a failed write whose bytes could not be removed (point 4). The test is
+the missing newline, not a last line that fails to parse: a record that is complete and
+verifies but lost its newline is damaged by the next record in the same way. Today the gate
+reads the chain head, skips the line (`_load_chain_head` skips any line that is not JSON) and
+appends its first record to it. The call is forwarded, its record cannot be read, and
+`audit verify` fails at that line for good. Both options keep one rule: the gate never
+appends to a line it did not finish, and it does not change the bytes of the damaged file
+when it starts.
+
+*Option A, refuse to start.* `serve`, in enforcement and in learning mode, exits 1 before it
+starts any upstream. One line on stderr names the file, the line number, the byte offset where
+the incomplete line starts and the number of bytes in it, and says which command repairs it.
+It holds no content of the line. The file is not changed. The operator repairs it with a new
+command, `bawbel-gate audit repair FILE`. It checks that every complete line verifies. If the
+incomplete bytes are a record that verifies and only the newline is missing, it adds the
+newline and removes nothing. Otherwise it copies the incomplete bytes to a new file next to
+the log, `FILE.tail-<UTC time>`, with mode 0600 and never over an existing file, cuts the log
+back to its last complete line, and prints the head and the record count. If a complete line
+does not verify it changes nothing and says so.
+
+*Option B, start a new file.* The gate renames the damaged file to
+`<audit_log>.damaged-<UTC time>`, never over an existing file, and starts a new file at the
+configured path. B1: the new file is a new chain from the genesis `prev` with `seq` 1, as a
+rotated log is (13.2). B2: the new file continues the chain. Its first record has the `prev`
+of the last complete record of the damaged file and that record's `seq` plus one, as a
+restart does (13.2), and `audit verify` is changed to take the files in order and verify the
+chain across them.
+
+| | A: refuse to start | B: start a new file |
+|---|---|---|
+| **Operator** | | |
+| At the next start | the gate exits 1, so an MCP client that launched it has no tools from it. The reason is on the gate's stderr, which a client may not show | the gate starts and works |
+| To go on | run `audit repair`, or move the file by hand | nothing |
+| Where the log is | the configured path, one file | the configured path holds a new file, and the damaged one is beside it under another name. A script, `posture` or `audit tail` that is pointed at the path sees only the new file |
+| How often | once for each stop in the middle of a write. The window is one small write, and a write that fails in the process is removed (point 4) | the same |
+| **Auditor** | | |
+| The chain | one chain in one file, `seq` 1 to n, no join to explain | B1: two chains and nothing that links them, so a run of records can be missing between them without a trace. B2: one chain over two files, which `audit verify` cannot check until it is changed |
+| The damaged bytes | as they were until the operator repairs the file, then in a named side file | in the renamed file, which fails `audit verify` at that line for good |
+| What `audit verify` says | the damaged file fails at its last line until it is repaired, and the gate writes no record meanwhile. After the repair, `ok` | the old file fails at its last line. The new file verifies (B1), or only with the changed command (B2) |
+| Record format and the Hub | no change. The Hub accepts the next start as a restart (13.2) | none for B1, which the Hub takes as a rotated log (13.2). B2 is a restart for the Hub and changes `audit verify` |
+| Does the gate say so | yes, and it does not run until a person has looked | no: it carries on, and the only sign is a file name |
+| New code | the check at start, and the command | the rename and the new start path. B2 also changes `audit verify` |
+
+*Recommendation: A.*
+
+1. 8.6 says no record, no forward, and point 4 stops the writer when it cannot keep the file
+   made of complete records. A gate that cannot add a record to the chain as it stands should
+   not forward. B makes an exception at the moment the log is damaged.
+2. An auditor reads one chain in one file. A run of removed records cannot be explained away
+   as "the gate started a new file", because the gate does not start one.
+3. The cost to the operator is a failed start after a stop in the middle of a write, and one
+   command, and the window for that stop is one small write. The cost of B falls on every
+   later reader of the log, and nobody sees it when it happens.
+4. It changes no record, no part of `audit verify` and nothing the Hub accepts.
+
+What A costs: availability after such a stop, and the reason may sit in a client's log, or
+nowhere the operator looks. A later option could repair at start with a flag. It is not proposed,
+because it would make the repair silent again.
+
+*Not decided here.* Whether `serve` should check the whole file at start and not only its end
+(`_load_chain_head` skips an unparseable line at any position, and the gate reads the whole
+file at start already). Whether `audit repair` is a command or only documented steps. The
+name of the side file.
+
+*If A is chosen, the implementation PR tests first,* as property tests committed before the
+code. None is written here:
+
+- a file that is missing or empty starts, and a file that ends in a newline starts and is
+  appended to as now;
+- a file that ends in a cut record, and a file that ends in a complete record without its
+  newline: `serve` and `serve --learn` exit 1, start no upstream, write nothing, and leave
+  the file as it was, byte for byte. The line names the file, the line number and the offset;
+- `audit repair` on a cut record: the side file holds exactly the removed bytes, the file
+  verifies, and the next start appends a record with the next `seq` and `audit verify`
+  accepts the whole file;
+- `audit repair` on a record that verifies without its newline: the newline is added and
+  nothing is removed;
+- `audit repair` when a complete line does not verify: it changes nothing;
+- `audit repair` run a second time changes nothing.
 
 Chain head is printed at `SESSION_END` and can be anchored externally (git note,
 Vault KV, or a transparency log later). `bawbel-gate audit verify <file>` replays the
