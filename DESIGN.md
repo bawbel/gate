@@ -231,6 +231,56 @@ matches the request in value and type.
 | Server-to-client request: `sampling/createMessage`, `roots/list`, `elicitation/create` | Answered upstream with `-32601`. Not forwarded to the host. |
 | Response to an `id` the gate did not send, or a non-object message | Dropped, stderr warning. |
 
+**An upstream that fails.** One upstream that fails does not end the gate, and does not stop
+the other servers. An upstream fails when its command cannot be found, when it exits, when
+it closes its input so that a write to it fails, when it writes output that is not text, or
+when its `tools/list` result has no list of tools. A line that is not JSON is dropped with a
+warning, as above, and is a failure only if the upstream then ends. A manifest that does not
+load still ends the gate, and so does a host that goes away.
+
+1. **At start.** The server is suspended (6.2) and the other servers are started and
+   verified as before. The gate writes one line to stderr, `upstream NAME: WHAT, server
+   suspended`, where WHAT is one of the following. It names the server and what happened,
+   and repeats nothing the upstream wrote.
+   - `its command was not found`
+   - `could not be started (ERROR)`, with the name of the error class, for any other error
+     from the operating system
+   - `exited before it answered STEP (exit status N)`, where STEP is `initialize` or
+     `tools/list`. When a pipe has failed, the gate waits up to half a second to see whether the
+     process has exited, and says `exited` only if it has, with its status.
+   - `closed its input before it answered STEP` or `closed its output before it answered
+     STEP`, when the process has not exited
+   - `wrote output that is not text before it answered STEP`
+   - `answered tools/list with a result that has no list of tools`
+
+   A server that was started and whose manifest has no `environment` member gets the second
+   line of 3.4 point 8 as well, because a server that lacks a variable it needs often exits
+   at start. A server whose command was not found does not, and neither does a manifest that
+   has an `environment` member.
+2. **During a call.** If the upstream fails while the gate waits for the answer to a
+   `tools/call`, the host gets a JSON-RPC error for that call with the code `-32031`,
+   `data.reason` `upstream_unavailable`, and the message `bawbel-gate: upstream
+   unavailable; the call may have reached the server`. The server is suspended. The gate
+   writes one line, `upstream NAME: WHAT, server suspended`, where WHAT is `exited during a
+   call (exit status N)`, `closed its input during a call`, `closed its output during a
+   call` or `wrote output that is not text during a call`. The `CALL_DECIDED` record of the
+   call stays as it was written (8.6): its effect says the gate decided to forward the call,
+   not that the upstream answered. No second record is written, and no taint is added,
+   because nothing the upstream answered reached the host.
+3. **Later calls.** A `tools/call` to a server suspended because it failed is denied before
+   the decision pipeline, with the reason `upstream_unavailable`, and the denial is
+   recorded like any other. `drift:suspended` stays the reason for a server suspended by
+   drift (8.1) and for one whose `initialize` was answered with an error (above). The
+   `tools/list` the host receives is built at `VERIFY` and does not change during the
+   session, so a server that fails during a call stays in it and its calls are denied.
+4. **No restart.** A suspended server stays suspended until the gate is restarted. The gate
+   does not start it again.
+5. **Learning mode** follows the same rules. A call to a suspended server is answered with
+   the same error and is not forwarded.
+
+The gate sets no time limit on an upstream. One that stays running and never answers is not
+detected as a failure: the gate waits for it.
+
 Upstream content therefore reaches the host by two paths only: a `tools/call` result,
 which passes the provenance tagger, and tool descriptions in the merged `tools/list`,
 which are not tagged and are covered by `tool_schema_integrity` pinning (8.1, T3) only
@@ -281,7 +331,8 @@ item 3), and each upstream receives only the ones its manifest names.
 7. **Learning mode** builds the environment the same way.
 8. **Migration.** A deployment that relied on inheritance lists, in each manifest, the
    variables that upstream needs. Until it does, the upstream starts without them. A server
-   that then fails its handshake is suspended (3.3). When the manifest of such a server has
+   that then fails its handshake, or ends before it has answered `tools/list`, is suspended
+   (3.3). When the manifest of such a server has
    no `environment` member, the gate also writes one line to stderr that names the server,
    says that it started with the baseline only, and names the field `environment.allow`. The
    line holds no value. A manifest that has an `environment` member, `allow` empty included,
@@ -677,7 +728,7 @@ class SessionState:
     tainted_by: set[str]                  # provenance classes observed (monotone)
     private_touched: bool = False         # monotone
     untrusted_seen: bool = False          # monotone
-    suspended: set[str] = field(default_factory=set)   # servers under drift suspension
+    suspended: set[str] = field(default_factory=set)   # servers under suspension (drift, 8.1; a failed upstream, 3.3)
     seq: int = 0                          # audit sequence number
 ```
 

@@ -250,8 +250,9 @@ servers:
   exits 1.
   **Upgrading from a version that passed the whole environment:** add `environment.allow` to
   each manifest. Until you do, the upstream starts without its credentials and may fail its
-  handshake, in which case the gate suspends it. When an upstream whose manifest has no
-  `environment` member fails its handshake, the gate writes one stderr line that says it
+  handshake or exit, in which case the gate suspends it. When an upstream that was started, and
+  whose manifest has no `environment` member, fails its handshake or ends before it has
+  answered `tools/list`, the gate writes one stderr line that says it
   started with the baseline only and names `environment.allow`. There is no setting that
   restores the old behaviour. The names each upstream was started with are written to the
   `SESSION_START` record as `upstream_env`, and `bawbel-gate posture` reports them. No value
@@ -479,6 +480,16 @@ Remove `--learn` from the client args. In each session:
 4. Every decision is appended to `audit_log`. The chain head is printed on stderr when the
    session ends.
 
+An upstream that fails does not end the gate, and the other servers keep working. A server
+whose command cannot be found, that exits, that closes one of its pipes, that writes output that
+is not text, or whose `tools/list` result has no list of tools is suspended, and the gate writes one
+stderr line that names the server and what happened. A call to it is denied with the reason
+`upstream_unavailable`. If the server fails while the gate waits for the answer to a call, the host
+gets an error for that call with the same reason and the message `bawbel-gate: upstream
+unavailable; the call may have reached the server`. The record of that call stays as it was
+written, and no second record is written. The gate does not start a failed server again: restart
+the gate. The `tools/list` the host received at the start does not change during the session.
+
 #### Approvals
 
 The terminal channel writes the approval prompt (tool, arguments, reason, taint classes,
@@ -612,6 +623,9 @@ request that added this section.
   cannot be removed, the gate writes no further record until it is restarted, and every call it
   would forward is denied. A file that ends in a partial line when the gate starts is not
   repaired: the first record the gate writes is appended to that line.
+- The gate sets no time limit on an upstream. A server that reads a call and never answers holds
+  the gate: in a check with a stand-in server that sleeps, a call to another server sent after it
+  was not answered after 8 seconds.
 - `audit verify` accepts a gap in `seq`: records numbered 1, 2 and 8 verify as an intact chain.
 - A tool description that changes during a session is not re-checked. The gate takes each
   server's `tools/list` once, at session start, answers every later `tools/list` from that
@@ -690,6 +704,7 @@ The reasons the code sets in `data.reason` on a deny. Each deny carries exactly 
 | `approval_denied` | The approval was denied. Under an MCP client, the terminal channel also produces this when it consumes a client message (see [Approvals](https://github.com/bawbel/gate#approvals)) |
 | `approval_timeout` | No approval answer within `approval.timeout_seconds` |
 | `drift:suspended` | The server is suspended after tool-schema drift, or the `{server}` prefix names no configured server |
+| `upstream_unavailable` | The server is suspended because it failed: its command was not found, it exited, it closed a pipe, or it wrote output that is not text. The call that was in flight when it failed gets this reason with a message that says the call may have reached the server |
 | `audit_unavailable` | The gate could not write the audit record of a call it would have forwarded, so it did not forward it. Learning mode does the same. After a failed write that could not be removed, every such call gets it until the gate is restarted |
 
 If the audit record of a call that the gate denies cannot be written, the denial keeps its own
