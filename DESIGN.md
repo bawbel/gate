@@ -224,9 +224,10 @@ load still ends the gate, and so does a host that goes away.
    - `could not be started (ERROR)`, with the name of the error class, for any other error
      from the operating system
    - `exited before it answered STEP (exit status N)`, where STEP is `initialize` or
-     `tools/list`. The parentheses are left out when the status is not known.
+     `tools/list`. When a pipe has failed, the gate waits up to half a second to see whether the
+     process has exited, and says `exited` only if it has, with its status.
    - `closed its input before it answered STEP` or `closed its output before it answered
-     STEP`, when the process is still running
+     STEP`, when the process has not exited
    - `wrote output that is not text before it answered STEP`
    - `answered tools/list with a result that has no list of tools`
 
