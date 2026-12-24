@@ -74,6 +74,7 @@ REASON_APPROVAL_DENIED = "approval_denied"
 REASON_DRIFT_SUSPENDED = "drift:suspended"
 REASON_PARSE_ERROR = "parse_error"
 REASON_AUDIT_UNAVAILABLE = "audit_unavailable"
+REASON_UPSTREAM_UNAVAILABLE = "upstream_unavailable"  # DESIGN.md 3.3, "An upstream that fails"
 
 # --- AVE record identifiers ---
 AVE_ID_PATTERN = r"^AVE-\d{4}-\d{5}$"
