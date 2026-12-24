@@ -250,8 +250,9 @@ servers:
   exits 1.
   **Upgrading from a version that passed the whole environment:** add `environment.allow` to
   each manifest. Until you do, the upstream starts without its credentials and may fail its
-  handshake, in which case the gate suspends it. When an upstream whose manifest has no
-  `environment` member fails its handshake, the gate writes one stderr line that says it
+  handshake or exit, in which case the gate suspends it. When an upstream that was started, and
+  whose manifest has no `environment` member, fails its handshake or ends before it has
+  answered `tools/list`, the gate writes one stderr line that says it
   started with the baseline only and names `environment.allow`. There is no setting that
   restores the old behaviour. The names each upstream was started with are written to the
   `SESSION_START` record as `upstream_env`, and `bawbel-gate posture` reports them. No value
@@ -444,10 +445,11 @@ bawbel-gate harden --ave AVE-2026-00041 \
   --manifest manifests/github-mcp.cap.yaml --write
 ```
 
-`harden` reads `mitigations/ave-mitigations.json` relative to the current directory. That
-file ships in this repository, not in the installed package: run from a clone, or pass
-`--mitigations PATH`. Stanzas whose `review_status` is not `reviewed` are refused unless
-`--allow-unreviewed` is passed.
+`harden` reads the mitigations file that is packaged with `bawbel-gate`, from any directory.
+`--mitigations PATH` reads another file. In 0.2.0rc1 the file is not in the package and the
+default is read from the current directory: pass `--mitigations PATH`, or run from a clone.
+Stanzas whose `review_status` is not `reviewed` are refused unless `--allow-unreviewed` is
+passed.
 
 ### 6. Enforce
 
@@ -477,6 +479,16 @@ Remove `--learn` from the client args. In each session:
    empty in the current code.
 4. Every decision is appended to `audit_log`. The chain head is printed on stderr when the
    session ends.
+
+An upstream that fails does not end the gate, and the other servers keep working. A server
+whose command cannot be found, that exits, that closes one of its pipes, that writes output that
+is not text, or whose `tools/list` result has no list of tools is suspended, and the gate writes one
+stderr line that names the server and what happened. A call to it is denied with the reason
+`upstream_unavailable`. If the server fails while the gate waits for the answer to a call, the host
+gets an error for that call with the same reason and the message `bawbel-gate: upstream
+unavailable; the call may have reached the server`. The record of that call stays as it was
+written, and no second record is written. The gate does not start a failed server again: restart
+the gate. The `tools/list` the host received at the start does not change during the session.
 
 #### Approvals
 
@@ -603,8 +615,17 @@ request that added this section.
 - The gate enforces on the traffic routed through it. It does not confine an agent that has
   another route to the same actions: a shell, direct network access, or another MCP
   configuration.
-- The audit record of a call is written after the call is forwarded. If the write fails, the
-  error is raised in the proxy loop and the call has already reached the server.
+- The audit record of a call is written before the call is forwarded, and a call whose record
+  cannot be written is denied with `audit_unavailable`. The record of an allowed call says the
+  gate decided to forward it. It does not say that the server received the call or that the
+  call succeeded, because the log holds no record of the outcome. The writer does not call
+  `fsync`. A write that fails halfway is removed, so the file holds only complete records. If it
+  cannot be removed, the gate writes no further record until it is restarted, and every call it
+  would forward is denied. A file that ends in a partial line when the gate starts is not
+  repaired: the first record the gate writes is appended to that line.
+- The gate sets no time limit on an upstream. A server that reads a call and never answers holds
+  the gate: in a check with a stand-in server that sleeps, a call to another server sent after it
+  was not answered after 8 seconds.
 - `audit verify` accepts a gap in `seq`: records numbered 1, 2 and 8 verify as an intact chain.
 - A tool description that changes during a session is not re-checked. The gate takes each
   server's `tools/list` once, at session start, answers every later `tools/list` from that
@@ -655,7 +676,7 @@ Every command takes `--help`. `bawbel-gate --version` prints the installed versi
 | `learn synthesize` | Writes one draft manifest per observed server | `--out DIR` (required); `--obs PATH` (default `learn.observations.jsonl`) | Overwrites `<server>.cap.yaml` in `DIR`. Output is a draft, not policy |
 | `lint MANIFEST_DIR` | Validates every `*.yaml` under `MANIFEST_DIR` against the capability manifest schema | `--forbid-effect EFFECT`; `--tools-with FLAG`; `--schema` (accepted, no effect) | `--forbid-effect` fails on any `EFFECT` grant; `--tools-with` limits that to manifests whose `trifecta.FLAG` is true. Exit 1 on any failure. Also prints a `W-UNENFORCED` warning for each `subject.binary_integrity` and each `integrity_watch` entry of kind `binary` or `remote_resource`: the schema accepts them and the gate does not enforce them (#42). A warning does not change the exit code |
 | `verify TOOLS_JSON MANIFEST` | Compares a `tools/list` result against the manifest's `subject.tool_schema_integrity` pin | `--accept` | No pin: prints the hash, exit 0. Drift: exit 1 unless `--accept`. A top-level pin: exit 1, and `--accept` moves it under `subject`. `--accept` rewrites the manifest without comments |
-| `harden` | Merges an AVE record's `capability_mitigation` stanza into a manifest | `--ave AVE_ID` (required); `--manifest FILE`; `--write`; `--allow-unreviewed`; `--mitigations PATH` (default `mitigations/ave-mitigations.json`) | Prints the diff. Writes only with `--write`. Refuses unreviewed stanzas by default |
+| `harden` | Merges an AVE record's `capability_mitigation` stanza into a manifest | `--ave AVE_ID` (required); `--manifest FILE`; `--write`; `--allow-unreviewed`; `--mitigations PATH` (default: the file packaged with `bawbel-gate`) | Prints the diff. Writes only with `--write`. Refuses unreviewed stanzas by default |
 | `audit verify FILE` | Replays the hash chain | none | Exit 0: `ok: N records, chain intact`. Exit 1: first broken link on stderr |
 | `audit tail FILE` | Prints the last audit records as JSONL | `-n`, `--lines N` (default 20); `-f`, `--follow` | |
 | `posture` | Prints an agent risk posture report from an audit log | `--audit-log PATH` (default `bawbel-audit.jsonl`, env `BAWBEL_AUDIT_LOG`); `--json` | |
@@ -678,6 +699,12 @@ The reasons the code sets in `data.reason` on a deny. Each deny carries exactly 
 | `approval_denied` | The approval was denied. Under an MCP client, the terminal channel also produces this when it consumes a client message (see [Approvals](https://github.com/bawbel/gate#approvals)) |
 | `approval_timeout` | No approval answer within `approval.timeout_seconds` |
 | `drift:suspended` | The server is suspended after tool-schema drift, or the `{server}` prefix names no configured server |
+| `upstream_unavailable` | The server is suspended because it failed: its command was not found, it exited, it closed a pipe, or it wrote output that is not text. The call that was in flight when it failed gets this reason with a message that says the call may have reached the server |
+| `audit_unavailable` | The gate could not write the audit record of a call it would have forwarded, so it did not forward it. Learning mode does the same. After a failed write that could not be removed, every such call gets it until the gate is restarted |
+
+If the audit record of a call that the gate denies cannot be written, the denial keeps its own
+reason, nothing is forwarded, and the gate writes one line to stderr. That denial is not
+recorded.
 
 `trifecta_third_leg` is the reason on an `approve` decision, not on a deny. If that
 approval is denied or times out, the deny carries `approval_denied` or
@@ -739,8 +766,7 @@ list above against the imports in `src/`.
 the model's prompts or replies.
 - No mode in which an allow is the default: a tool with no grant, a failed condition and an
   approval timeout are denies. No configurable trifecta bypass, no "trust this server fully"
-  toggle. The audit record of a call is written after the call is forwarded (see Known
-  limits).
+  toggle. A call whose audit record cannot be written is denied (see Known limits).
 - No inbound connections to gates, ever, in any deployment shape.
 - No argument payloads in the audit log. Records carry `args_sha256`. Learning-mode
   observations are a separate file (Usage, step 3).

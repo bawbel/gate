@@ -7,8 +7,10 @@ builds typed, immutable dataclasses for the policy engine to consume.
 from __future__ import annotations
 
 import fnmatch
+import json
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -151,43 +153,186 @@ class ManifestError(ValueError):
 
 def load_manifest(path: Path, server_name: str) -> Manifest:
     """Load and validate a capability manifest YAML file."""
-    raw_text = path.read_text(encoding="utf-8")
-    raw = yaml.safe_load(raw_text)
-    if not isinstance(raw, dict):
-        raise ManifestError(f"{path}: must be a YAML mapping")
+    raw_text = read_manifest_text(path)
+    raw = parse_manifest_text(raw_text, path)
     _validate_schema(raw, path)
     _validate_semantics(raw, path)
     return _build(raw, server_name, raw_text)
 
 
+# ---------------------------------------------------------------------------
+# What a manifest load error says (DESIGN.md 3.4 point 2 and 4)
+#
+# A manifest that wrongly holds a credential must not print it. The YAML parser and the schema
+# validator both repeat what they were given, so no message below is taken from either. It is
+# built from the file, a path made of names the schema declares, and what the schema expects. A
+# member name that the manifest chose is shown as <name>.
+# ---------------------------------------------------------------------------
+
+def read_manifest_text(path: Path) -> str:
+    """The text of a manifest file. A file that is not UTF-8 is a ManifestError without a byte."""
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        raise ManifestError(f"{path}: not valid UTF-8 text") from None
+
+
+def parse_manifest_text(text: str, path: Path) -> dict:
+    """The mapping a manifest file holds, or a ManifestError that holds nothing from the file."""
+    try:
+        raw = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        raise ManifestError(f"{path}: {yaml_problem(exc)}") from None
+    if not isinstance(raw, dict):
+        raise ManifestError(f"{path}: must be a YAML mapping")
+    return raw
+
+
+def yaml_problem(exc: yaml.YAMLError) -> str:
+    """Where a YAML syntax error is, and its kind. The parser's own text holds the source."""
+    mark = getattr(exc, "problem_mark", None) or getattr(exc, "context_mark", None)
+    if mark is not None:
+        where = f" at line {mark.line + 1}, column {mark.column + 1}"
+    else:
+        position = getattr(exc, "position", None)
+        where = f" at character {position}" if isinstance(position, int) else ""
+    return f"not valid YAML ({type(exc).__name__}){where}"
+
+
+def schema_problems(raw: Any) -> list[str]:
+    """One message for each distinct schema error in `raw`, in path order. Holds no value."""
+    validator = jsonschema.Draft202012Validator(schema_capability_manifest())
+    errors = sorted(validator.iter_errors(raw), key=lambda e: str(e.path))
+    messages: list[str] = []
+    for error in errors:
+        message = _schema_error_message(error, raw)
+        if message not in messages:
+            messages.append(message)
+    return messages
+
+
 def _validate_schema(raw: dict, path: Path) -> None:
-    schema = schema_capability_manifest()
-    errors = sorted(
-        jsonschema.Draft202012Validator(schema).iter_errors(raw), key=lambda e: str(e.path)
-    )
-    if errors:
-        messages: list[str] = []
-        for error in errors:
-            message = _schema_error_message(error)
-            if message not in messages:
-                messages.append(message)
+    messages = schema_problems(raw)
+    if messages:
         raise ManifestError(f"{path}: schema validation failed: {'; '.join(messages[:3])}")
 
 
 # DESIGN.md 3.4 point 2: an error in the `environment` member names the field and the expected
-# type, and nothing from the manifest. The validator's own message repeats the offending value,
-# and a value written as `NAME=value` or as a mapping is exactly what must not be printed.
+# type, and nothing from the manifest.
 _ENVIRONMENT_ERROR = "environment: expected an object whose only member is allow"
 _ENVIRONMENT_ALLOW_ERROR = "environment.allow: expected a list of unique variable names"
 
 
-def _schema_error_message(error: jsonschema.ValidationError) -> str:
+def _schema_error_message(error: jsonschema.ValidationError, raw: Any) -> str:
     path = list(error.absolute_path)
     if path[:2] == ["environment", "allow"]:
         return _ENVIRONMENT_ALLOW_ERROR
     if path[:1] == ["environment"]:
         return _ENVIRONMENT_ERROR
-    return f"{error.json_path}: {error.message}"
+    return f"{_field_path(path, raw)}: {_expected(error)}"
+
+
+@lru_cache(maxsize=1)
+def _declared_names() -> frozenset[str]:
+    """Every member name that the schema declares, at any depth."""
+    names: set[str] = set()
+
+    def walk(node: Any) -> None:
+        if isinstance(node, dict):
+            declared = node.get("properties")
+            if isinstance(declared, dict):
+                names.update(declared)
+            for child in node.values():
+                walk(child)
+        elif isinstance(node, list):
+            for child in node:
+                walk(child)
+
+    walk(schema_capability_manifest())
+    return frozenset(names)
+
+
+def _field_path(path: list, raw: Any) -> str:
+    """The JSON path of a field. A name that the schema does not declare is shown as <name>."""
+    declared = _declared_names()
+    shown = "$"
+    node: Any = raw
+    for part in path:
+        if isinstance(node, list) and type(part) is int:
+            shown += f"[{part}]"
+        elif isinstance(node, dict) and isinstance(part, str) and part in declared:
+            shown += f".{part}"
+        else:
+            shown += ".<name>"
+        try:
+            node = node[part]
+        except (KeyError, IndexError, TypeError):
+            node = None
+    return shown
+
+
+def _json_type(value: Any) -> str:
+    """The JSON type name of a value, and nothing of the value."""
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, int):
+        return "integer"
+    if isinstance(value, float):
+        return "number"
+    if isinstance(value, str):
+        return "string"
+    if isinstance(value, list):
+        return "array"
+    if isinstance(value, dict):
+        return "object"
+    return type(value).__name__
+
+
+def _expected(error: jsonschema.ValidationError) -> str:
+    """What the schema expects at the field, taken from the schema and never from the manifest."""
+    # The validator types these attributes as `Any | Unset`; they are always set on an error.
+    rule: Any = error.validator_value
+    kind: Any = error.validator
+    instance: Any = error.instance
+    schema: Any = error.schema
+    if kind == "type":
+        wanted = " or ".join(rule if isinstance(rule, list) else [rule])
+        return f"expected {wanted}, found {_json_type(instance)}"
+    if kind == "enum":
+        return "expected one of " + ", ".join(json.dumps(item) for item in rule)
+    if kind == "const":
+        return f"expected {json.dumps(rule)}"
+    if kind == "pattern":
+        if "propertyNames" in error.absolute_schema_path:
+            return f"expected member names that match the pattern {rule}"
+        return f"expected a string that matches the pattern {rule}"
+    if kind == "required":
+        present = instance if isinstance(instance, dict) else {}
+        return "; ".join(f"'{name}' is a required property" for name in rule if name not in present)
+    if kind == "additionalProperties":
+        allowed = sorted(schema.get("properties", {}))
+        extra = [k for k in instance if k not in allowed]
+        return f"{len(extra)} member(s) not allowed here; allowed members: {', '.join(allowed)}"
+    if kind in ("minItems", "minProperties", "minLength"):
+        unit = {"minItems": "item", "minProperties": "member", "minLength": "character"}[kind]
+        return f"expected at least {rule} {unit}(s)"
+    if kind in ("maxItems", "maxProperties", "maxLength"):
+        unit = {"maxItems": "item", "maxProperties": "member", "maxLength": "character"}[kind]
+        return f"expected at most {rule} {unit}(s)"
+    if kind == "uniqueItems":
+        return "expected items that are all different"
+    if kind in ("minimum", "maximum"):
+        return f"expected a number {'at least' if kind == 'minimum' else 'at most'} {rule}"
+    if kind == "oneOf":
+        forms = [" and ".join(alt["required"]) for alt in rule if alt.get("required")]
+        if len(forms) == len(rule):
+            return "expected exactly one of the members " + ", ".join(forms)
+        return "expected exactly one of the forms the schema allows"
+    if kind == "anyOf":
+        return "expected one of the forms the schema allows"
+    return f"does not satisfy the schema rule {kind}"
 
 
 def _validate_semantics(raw: dict, path: Path) -> None:

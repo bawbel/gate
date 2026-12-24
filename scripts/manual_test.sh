@@ -415,7 +415,7 @@ proves "a manifest is checked against the capability-manifest schema before it i
 passif "exit 0 and a line 'ok   m.yaml' for the valid manifest"
 negpass "three rejections with a clear message (unknown field, missing subject, bad effect), each with exit 1; serve exits 1 and names the schema failure"
 showpos '^ok|^FAIL'
-showneg '^---|^FAIL|not allowed|required property|is not one of|^exit|schema validation failed'
+showneg '^---|^FAIL|not allowed|required property|expected one of|^exit|schema validation failed'
 run <<'RUN_END'
 rm -rf lint-case && mkdir -p lint-case/ok lint-case/unknown lint-case/nosubject lint-case/badeffect
 cp manifests/github.yaml lint-case/ok/m.yaml
@@ -441,9 +441,9 @@ echo "exit $?"
 tail -n 1 bad-err.txt
 NEG_END
 negexpect <<'NEXP_END'
-has Additional properties are not allowed
+has 1 member\(s\) not allowed here
 has 'subject' is a required property
-has is not one of \['allow', 'approve', 'deny'\]
+has expected one of "allow", "approve", "deny"
 has ^exit 1
 has schema validation failed
 NEXP_END

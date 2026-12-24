@@ -104,7 +104,12 @@ def test_the_known_limits_section_states_each_limit():
     limits = " ".join(_section("Known limits").split())
     for phrase in (
         "does not confine an agent that has another route",
-        "after the call is forwarded",
+        "is written before the call is forwarded",
+        "denied with `audit_unavailable`",
+        "does not call `fsync`",
+        "holds only complete records",
+        "until it is restarted",
+        "ends in a partial line when the gate starts",
         "`audit verify` accepts a gap in `seq`",
         "is not re-checked",
         "no `DRIFT_DETECTED` record",
@@ -113,3 +118,27 @@ def test_the_known_limits_section_states_each_limit():
         "Do not use `--console` under an MCP client",
     ):
         assert phrase in limits, f"the Known limits section does not say: {phrase}"
+
+
+def test_the_readme_no_longer_says_the_record_is_written_after_the_forward():
+    assert "written after the call is forwarded" not in README
+    assert "has already reached the server" not in README
+
+
+def test_the_deny_reasons_table_lists_audit_unavailable_as_the_code_sets_it():
+    from bawbel_gate._const import REASON_AUDIT_UNAVAILABLE
+
+    table = _section("Deny reasons")
+    reasons = re.findall(r"^\| `([^`]+)` \|", table, re.M)
+    assert REASON_AUDIT_UNAVAILABLE in reasons
+    flat = " ".join(table.split())
+    assert "keeps its own reason" in flat, "a denied call whose record fails is not relabelled"
+
+
+def test_the_deny_reasons_table_lists_upstream_unavailable_as_the_code_sets_it():
+    from bawbel_gate._const import REASON_UPSTREAM_UNAVAILABLE
+
+    table = _section("Deny reasons")
+    reasons = re.findall(r"^\| `([^`]+)` \|", table, re.M)
+    assert REASON_UPSTREAM_UNAVAILABLE in reasons
+    assert "the call may have reached the server" in " ".join(table.split())

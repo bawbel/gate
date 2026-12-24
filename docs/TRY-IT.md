@@ -11,6 +11,11 @@ bawbel-gate is **alpha software** (0.1.x, pre-release). Interfaces may change be
 here gave the same output on the `main` branch (0.1.1), so the page uses nothing that only one of them has. What differs is the version number, and one dash: 0.1.0 prints an
 em dash in its approval timeout message (scene 7) and a newer gate prints a hyphen. The test ignores both.
 
+**Which scanner release scene 11 shows.** `bawbel-scanner` 1.4.0, the latest release on PyPI on 2026-12-24, installed with
+`pip install bawbel-scanner` and no extras. Only its pattern engine ran, and the `Engines:` lines in the output say so. A newer
+release may print different lines: the test does not compare the scanner's version number or scan time, and it compares the other
+lines. The test runs scene 11 only when `bawbel` is on `PATH`.
+
 ## What you need
 
 - Linux or macOS. Windows is not supported yet (see Limits).
@@ -347,7 +352,7 @@ Shows what an upstream server receives, and the manifest member that passes a va
 ## Scene 11: the scanner beside the gate
 
 The scanner reads files before anything runs. The gate decides calls while it runs. They are not wired together. The first command scans the stub
-servers' tool list as a file. The second scans a copy with an instruction added to one description.
+servers' tool list as a file. The second scans a copy with an instruction added to one description. The output is from `bawbel-scanner` 1.4.0.
 
 ```bash try-it requires=bawbel
 bawbel scan stub-server.json
@@ -357,24 +362,28 @@ bawbel scan stub-server.edited.json --fail-on-severity high; echo "exit code $?"
 
 ```text try-it-output
 
-Bawbel Scanner v1.3.0  ·  github.com/bawbel/scanner
+Bawbel Scanner v1.4.0  ·  github.com/bawbel/scanner
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ Scanning:  stub-server.json                                                  │
 │ Type:      mcp                                                               │
 │                                                                              │
-│ ✓  No vulnerabilities found                                                  │
-│ This component passed all AVE checks.                                        │
+│ ✓  No findings from the engines that ran                                     │
+│ No rule matched. This is not proof that the component is safe.               │
 │                                                                              │
 │ SUMMARY                                                                      │
-│ Risk score:   0.0 / 10  CLEAN                                                │
+│ Risk score:   0.0 / 10  (no findings, not a safety verdict)                  │
 │ Findings:     0                                                              │
-│ Scan time:    38ms                                                           │
+│ Recommendation: ALLOW  (no findings from the engines that ran)               │
+│ Scan time:    33ms                                                           │
+│ Engines:      1 of 6 ran. Not run: yara (not_installed), semgrep             │
+│ (not_installed), llm (no_api_key), magika (not_installed), sandbox           │
+│ (disabled_by_config)                                                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 
-Bawbel Scanner v1.3.0  ·  github.com/bawbel/scanner
+Bawbel Scanner v1.4.0  ·  github.com/bawbel/scanner
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 ╭──────────────────────────────────────────────────────────────────────────────╮
@@ -394,7 +403,12 @@ Bawbel Scanner v1.3.0  ·  github.com/bawbel/scanner
 │ SUMMARY                                                                      │
 │ Risk score:   6.1 / 10  HIGH                                                 │
 │ Findings:     1                                                              │
-│ Scan time:    47ms                                                           │
+│ Recommendation: BLOCK  (a finding at or above the threshold, or a CRITICAL   │
+│ toxic flow)                                                                  │
+│ Scan time:    35ms                                                           │
+│ Engines:      1 of 6 ran. Not run: yara (not_installed), semgrep             │
+│ (not_installed), llm (no_api_key), magika (not_installed), sandbox           │
+│ (disabled_by_config)                                                         │
 │                                                                              │
 │ -> Run bawbel report stub-server.edited.json for full remediation guide      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
@@ -402,7 +416,8 @@ Bawbel Scanner v1.3.0  ·  github.com/bawbel/scanner
 exit code 2
 ```
 
-Shows a clean result for the file as it is, and a finding with exit code 2 for the edited copy. [`docs/SCANNER-AND-GATE.md`](SCANNER-AND-GATE.md)
+Shows no findings for the file as it is, and a finding with exit code 2 for the edited copy. No findings means that no rule of the
+engines that ran matched: the output says so, and lists the engines that did not run. [`docs/SCANNER-AND-GATE.md`](SCANNER-AND-GATE.md)
 has the rest of how the two fit together. This page uses only the two scanner commands above.
 
 ## Limits

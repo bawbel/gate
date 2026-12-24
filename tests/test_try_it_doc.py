@@ -162,14 +162,39 @@ MUST_NOT_USE = _words("sa" + "fe", "sa" + "fely", "sec" + "ure", "sec" + "ured",
                       "non" + "-bypassable")
 NO_PRICING = r"(\$\s?\d|" + _words("pri" + "cing", "pri" + "ce", "pa" + "id", "sub" + "scription",
                                      "free " + "tier") + ")"
+OUTPUT_BLOCK = re.compile(r"^```text try-it-output\n.*?\n```$", re.DOTALL | re.MULTILINE)
+
+
+def _prose(text: str) -> str:
+    """The page without its try-it-output blocks (#380). Those blocks quote what a program
+    printed, and the scanner's own output has a sentence that denies what the banned words claim.
+    The page does not write the sentence, the scanner does. Every other part of the page, the
+    sentences around a block and the command blocks included, is still prose."""
+    return OUTPUT_BLOCK.sub("", text)
 
 
 def test_the_page_has_no_dash_character_and_none_of_the_words_it_must_not_use():
     text = DOC.read_text(encoding="utf-8")
     assert chr(0x2014) not in text and chr(0x2013) not in text
-    assert not re.search(MUST_NOT_USE, text, flags=re.IGNORECASE)
+    assert not re.search(MUST_NOT_USE, _prose(text), flags=re.IGNORECASE)
     assert not re.search(r"\bv1\." + "0" + r"\b", text, flags=re.IGNORECASE)
     assert not re.search(NO_PRICING, text, flags=re.IGNORECASE)
+
+
+def test_the_word_ban_covers_prose_and_commands_and_skips_only_a_quoted_output_block():
+    word = "sa" + "fe"
+    quoted = f"```text try-it-output\nthe scanner printed: not proof that it is {word}\n```\n"
+    command = f"```bash try-it\necho {word}\n```\n"
+    other_text_block = f"```text\n{word}\n```\n"
+
+    def found(text: str) -> bool:
+        return bool(re.search(MUST_NOT_USE, _prose(text), flags=re.IGNORECASE))
+
+    assert not found(f"A sentence.\n\n{quoted}\nAnother sentence.\n")
+    assert found(f"It is {word}.\n\n{quoted}")
+    assert found(f"A sentence.\n\n{quoted}\nThe scanner says it is {word}.\n")
+    assert found(command + "\n" + quoted)
+    assert found(other_text_block + "\n" + quoted)
 
 
 def test_the_event_counts_on_the_page_match_the_code():

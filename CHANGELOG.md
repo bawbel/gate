@@ -13,6 +13,32 @@ itemized here; this file picks up from that baseline.
 
 ### Changed
 
+- **Behaviour change:** an upstream that fails no longer ends the gate (#375, DESIGN.md 3.3). A
+  server whose command cannot be found, that exits, that closes one of its pipes, that writes
+  output that is not text, or whose `tools/list` result has no list of tools is suspended, and the
+  other servers keep working. The gate writes one stderr line that names the server and the
+  reason, and nothing the server wrote. When the server was started and its manifest has no
+  `environment` member, the `environment.allow` line follows. A call to a suspended server is
+  denied with the new reason `upstream_unavailable`, and recorded as a denial. If the server fails
+  while the gate waits for the answer to a call, the host gets an error for that call (code
+  `-32031`, reason `upstream_unavailable`, message `bawbel-gate: upstream unavailable; the call may
+  have reached the server`), and the `CALL_DECIDED` record of the call stays as written. The gate
+  does not restart a failed server. Learning mode follows the same rules. Before, each of these
+  ended `serve` with a traceback, or with no message for a closed pipe. There is no time limit on an
+  upstream: one that stays up and never answers still holds the gate.
+- A manifest that `serve`, `lint`, `verify` or `harden` refuses no longer has a value from the manifest
+  repeated in the error (#347). A schema error names the file, the field path and what the schema
+  expects, and shows a member name that the manifest chose as `<name>`. A YAML syntax error names the
+  file, the line, the column and the kind of error. A file that is not UTF-8 is refused without a
+  byte of it. `verify` and `harden` print a message and exit 1 for a manifest that is not valid YAML,
+  where they printed a traceback. The wording of `lint` schema errors changes with it: for example
+  `expected one of "allow", "approve", "deny"` replaces `'maybe' is not one of [...]`.
+- `bawbel-gate harden` reads the mitigations file that is packaged with `bawbel-gate` by default, so it
+  works after `pip install` from any directory (#369). In 0.2.0rc1 the file is not in the wheel and the
+  default is a path in the current directory, so `harden` ends with `mitigations file not found:
+  mitigations/ave-mitigations.json` outside a clone. `--mitigations PATH` still overrides the default.
+  A project that keeps its own `mitigations/ave-mitigations.json` in the working directory and relies on
+  the old default now has to pass that path with `--mitigations`.
 - CI runs macOS and Windows on every push to `develop` and `main`, and on a pull request only with the label
   `full-matrix` (#333).
 - Windows (Python 3.12) is supported: its CI job passed on every run for two weeks (two runs were
@@ -40,9 +66,34 @@ itemized here; this file picks up from that baseline.
   `environment` member fails its handshake, the gate writes one stderr line that says it
   started with the baseline only and names `environment.allow`. There is no setting that
   restores the old behaviour.
+- **Behaviour change:** the `CALL_DECIDED` record of a call is written before the call is
+  forwarded, not after (#229, DESIGN.md 8.6). If the record cannot be written, whatever the
+  error, the call is not forwarded: the host gets a denial with the reason `audit_unavailable`,
+  and the gate writes one line to stderr that holds no argument and no error text. The denial
+  is not itself recorded and adds no taint. Learning mode follows the same rule. If the record
+  of a call the gate denies cannot be written, the denial stands with its own reason and the
+  gate writes one line to stderr. A record with the effect `allow` now says the gate decided to
+  forward the call. It does not say that the server received it or that it succeeded, and the
+  log holds no record of the outcome. A record written by this version can therefore exist for
+  a call that never reached the server. `audit verify`, the Hub's counters and `posture` are
+  unchanged: they read the same record.
 
 ### Fixed
 
+- A write to the audit log that fails halfway no longer leaves a partial line (#229, DESIGN.md 8.6).
+  The gate removes the bytes it added, if the size of the file shows they are the only ones added,
+  and a line that was fully written when the file reported an error on close is removed too. If the
+  bytes cannot be removed or cannot be confirmed as its own, the gate writes no further record until
+  it is restarted, and every call it would forward is denied with `audit_unavailable`. Before this,
+  the next record was glued to the partial line, a call was forwarded with no readable record, and
+  `audit verify` failed at that line. A session whose writer has stopped now ends with one stderr
+  line, not a traceback. A file that already ends in a partial line when the gate starts is not
+  repaired.
+- A write to the audit log that fails no longer uses up a `seq`. `AuditWriter.append` used to
+  raise the chain's `seq` before it wrote the line, so the next record that was written skipped
+  a number.
+- Learning mode answers `-32601` to a `tools/call` for a server that is not configured. It used
+  to raise `KeyError` and end the gate.
 - A `CALL_DECIDED` record, and the decision span, carry the taint the decision was made against
   (#242). `taint` used to be read after the call was forwarded, which had already added the called
   server's provenance class, so a first allowed call to a `tool.response.files` server was decided

@@ -535,7 +535,7 @@ Captured:
 ```text
 --- unknown
 FAIL m.yaml: 1 schema error(s)
-  $: Additional properties are not allowed ('colour' was unexpected)
+  $: 1 member(s) not allowed here; allowed members: approval, environment, grants, instruction_authority, integrity_watch, provenance_class, schema, subject, taint_rules, trifecta
 exit 1
 --- nosubject
 FAIL m.yaml: 1 schema error(s)
@@ -543,12 +543,12 @@ FAIL m.yaml: 1 schema error(s)
 exit 1
 --- badeffect
 FAIL m.yaml: 2 schema error(s)
-  $.grants.tools[0].effect: 'maybe' is not one of ['allow', 'approve', 'deny']
-  $.grants.tools[1].effect: 'maybe' is not one of ['allow', 'approve', 'deny']
+  $.grants.tools[0].effect: expected one of "allow", "approve", "deny"
+  $.grants.tools[1].effect: expected one of "allow", "approve", "deny"
 exit 1
 --- serve with the unknown-field manifest
 exit 1
-bawbel_gate.policy.manifest.ManifestError: lint-case/unknown/m.yaml: schema validation failed: $: Additional properties are not allowed ('colour' was unexpected)
+bawbel-gate: manifest error: lint-case/unknown/m.yaml: schema validation failed: $: 1 member(s) not allowed here; allowed members: approval, environment, grants, instruction_authority, integrity_watch, provenance_class, schema, subject, taint_rules, trifecta
 ```
 
 **Cleanup** none

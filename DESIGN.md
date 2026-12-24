@@ -160,11 +160,14 @@ The model cannot call what it cannot see, and cannot see what the manifest denie
 
 ### 3.3 Request path
 
-Every `tools/call` from the host passes through the decision pipeline (Section 6.2).
-Every upstream response passes through the provenance tagger before returning to the host:
-the payload is hashed, the server's `provenance_class` is recorded into session state,
-taint flags update, and the audit record is appended. The response body itself is not
-modified in v1 (no inline provenance markers; the host would ignore them anyway).
+Every `tools/call` from the host passes through the decision pipeline (Section 6.2). The
+audit record of a call is written when the call is decided. For a call the gate will
+forward it is written before the call is sent to the upstream, and the call is not
+forwarded if the record cannot be written (8.6). Every upstream response then passes
+through the provenance tagger before returning to the host: the payload is hashed, the
+server's `provenance_class` is recorded into session state, and taint flags update. The
+response body itself is not modified in v1 (no inline provenance markers; the host would
+ignore them anyway).
 
 **MCP surface.** The gate implements three MCP methods. Everything else is rejected or
 dropped at the gate, never forwarded unexamined. Enforce and learning mode share this
@@ -205,6 +208,56 @@ matches the request in value and type.
 | Notification | Dropped. |
 | Server-to-client request: `sampling/createMessage`, `roots/list`, `elicitation/create` | Answered upstream with `-32601`. Not forwarded to the host. |
 | Response to an `id` the gate did not send, or a non-object message | Dropped, stderr warning. |
+
+**An upstream that fails.** One upstream that fails does not end the gate, and does not stop
+the other servers. An upstream fails when its command cannot be found, when it exits, when
+it closes its input so that a write to it fails, when it writes output that is not text, or
+when its `tools/list` result has no list of tools. A line that is not JSON is dropped with a
+warning, as above, and is a failure only if the upstream then ends. A manifest that does not
+load still ends the gate, and so does a host that goes away.
+
+1. **At start.** The server is suspended (6.2) and the other servers are started and
+   verified as before. The gate writes one line to stderr, `upstream NAME: WHAT, server
+   suspended`, where WHAT is one of the following. It names the server and what happened,
+   and repeats nothing the upstream wrote.
+   - `its command was not found`
+   - `could not be started (ERROR)`, with the name of the error class, for any other error
+     from the operating system
+   - `exited before it answered STEP (exit status N)`, where STEP is `initialize` or
+     `tools/list`. When a pipe has failed, the gate waits up to half a second to see whether the
+     process has exited, and says `exited` only if it has, with its status.
+   - `closed its input before it answered STEP` or `closed its output before it answered
+     STEP`, when the process has not exited
+   - `wrote output that is not text before it answered STEP`
+   - `answered tools/list with a result that has no list of tools`
+
+   A server that was started and whose manifest has no `environment` member gets the second
+   line of 3.4 point 8 as well, because a server that lacks a variable it needs often exits
+   at start. A server whose command was not found does not, and neither does a manifest that
+   has an `environment` member.
+2. **During a call.** If the upstream fails while the gate waits for the answer to a
+   `tools/call`, the host gets a JSON-RPC error for that call with the code `-32031`,
+   `data.reason` `upstream_unavailable`, and the message `bawbel-gate: upstream
+   unavailable; the call may have reached the server`. The server is suspended. The gate
+   writes one line, `upstream NAME: WHAT, server suspended`, where WHAT is `exited during a
+   call (exit status N)`, `closed its input during a call`, `closed its output during a
+   call` or `wrote output that is not text during a call`. The `CALL_DECIDED` record of the
+   call stays as it was written (8.6): its effect says the gate decided to forward the call,
+   not that the upstream answered. No second record is written, and no taint is added,
+   because nothing the upstream answered reached the host.
+3. **Later calls.** A `tools/call` to a server suspended because it failed is denied before
+   the decision pipeline, with the reason `upstream_unavailable`, and the denial is
+   recorded like any other. `drift:suspended` stays the reason for a server suspended by
+   drift (8.1) and for one whose `initialize` was answered with an error (above). The
+   `tools/list` the host receives is built at `VERIFY` and does not change during the
+   session, so a server that fails during a call stays in it and its calls are denied.
+4. **No restart.** A suspended server stays suspended until the gate is restarted. The gate
+   does not start it again.
+5. **Learning mode** follows the same rules. A call to a suspended server is answered with
+   the same error and is not forwarded.
+
+The gate sets no time limit on an upstream. One that stays running and never answers is not
+detected as a failure: the gate waits for it.
 
 Upstream content therefore reaches the host by two paths only: a `tools/call` result,
 which passes the provenance tagger, and tool descriptions in the merged `tools/list`,
@@ -256,7 +309,8 @@ item 3), and each upstream receives only the ones its manifest names.
 7. **Learning mode** builds the environment the same way.
 8. **Migration.** A deployment that relied on inheritance lists, in each manifest, the
    variables that upstream needs. Until it does, the upstream starts without them. A server
-   that then fails its handshake is suspended (3.3). When the manifest of such a server has
+   that then fails its handshake, or ends before it has answered `tools/list`, is suspended
+   (3.3). When the manifest of such a server has
    no `environment` member, the gate also writes one line to stderr that names the server,
    says that it started with the baseline only, and names the field `environment.allow`. The
    line holds no value. A manifest that has an `environment` member, `allow` empty included,
@@ -652,7 +706,7 @@ class SessionState:
     tainted_by: set[str]                  # provenance classes observed (monotone)
     private_touched: bool = False         # monotone
     untrusted_seen: bool = False          # monotone
-    suspended: set[str] = field(default_factory=set)   # servers under drift suspension
+    suspended: set[str] = field(default_factory=set)   # servers under suspension (drift, 8.1; a failed upstream, 3.3)
     seq: int = 0                          # audit sequence number
 ```
 
@@ -699,6 +753,10 @@ RECEIVED ─▶ MANIFEST_RESOLVED ─▶ GUARDS_APPLIED ─▶ TAINT_APPLIED ─
                         ▼                                                 ▼
                   RESPONSE_TAGGED ────────────────────────────────▶ audit record
 ```
+
+The last row shows where a call ends. It does not show when its record is written: for a call
+that is forwarded, the audit record is written after `ALLOWED`, or after the approval is
+granted, and before `EXECUTED` (8.6).
 
 Events, exhaustively:
 
@@ -905,11 +963,10 @@ JCS, drop both hash fields, and concatenate the raw previous digest.
 `docs/adr/0001-audit-chain-construction.md` records the decision;
 `tests/test_audit_construction.py` pins the construction with golden values.
 
-**Order of the record and the forward.** Implementation status: specified, not implemented.
-Tracked in [#229](https://github.com/bawbel/gate/issues/229). Decided by the maintainer. This
-paragraph adds no event and no member and does not touch the hash chain. It fixes when the
-`CALL_DECIDED` record of a call is written: today the gate forwards the call and then writes
-the record.
+**Order of the record and the forward.** Implementation status: implemented. Tracked in
+[#229](https://github.com/bawbel/gate/issues/229). Decided by the maintainer. This paragraph
+adds no event and no member and does not touch the hash chain. It fixes when the
+`CALL_DECIDED` record of a call is written: before the call is forwarded.
 
 For a call the gate will forward, that is an `allow`, or an `approve` that was approved, the
 existing `CALL_DECIDED` record is written before the gate sends the call to the upstream.
@@ -917,8 +974,7 @@ The record keeps the members of the `CALL_DECIDED` record above, and its `taint`
 the decision was made against. The Hub's counters and the posture tally keep working,
 because both read `CALL_DECIDED` (`hub/store.py`, `ops/posture.py`). A call the gate denies
 is recorded once, as now, and is not forwarded. An approval that is refused or times out is
-a denial. Where 3.3 lists the audit record after the response is tagged, this order applies
-to a forwarded call.
+a denial.
 
 What an `allow` record says changes from "forwarded" to "decided to forward and was about
 to". It does not say that the upstream received the call, ran it or succeeded, and the log
@@ -931,6 +987,21 @@ holds no record of the outcome.
 2. **Learning mode follows the same rule.** No record, no forward. A call whose record
    cannot be written is denied with `audit_unavailable`, although learning mode enforces
    nothing else.
+3. **A denied call whose record cannot be written stays denied.** If the write of the
+   `CALL_DECIDED` record of a call the gate denies fails, the denial stands. The host gets
+   the denial with its own reason, which is not changed to `audit_unavailable`, because the
+   call was not going to be forwarded. Nothing is forwarded, and the gate writes one line to
+   stderr. The denial is not itself recorded.
+4. **A failed write leaves only complete records.** A write can fail after some of its bytes
+   are in the file, and the file can report an error on close after the whole line was
+   written. In both cases the record is not written, and the failed write does not use a
+   `seq`. Before anything else is appended, the gate removes the bytes that write added, so
+   the file holds only complete records. It removes them only if the size of the file shows
+   that nothing else was written to it since the write began. If it cannot remove them, or
+   cannot confirm that what it removed was its own, the gate writes no further record until
+   it is restarted. Every later call it would forward is then denied with
+   `audit_unavailable`, every later denial stands with its own reason, and each writes one
+   line to stderr. A call is forwarded only when its whole record is in the file.
 
 Later work, out of scope here and not decided by this paragraph:
 
@@ -944,6 +1015,9 @@ Later work, out of scope here and not decided by this paragraph:
 - **Approval events.** `APPROVAL_GRANTED`, `APPROVAL_DENIED` and `APPROVAL_TIMEOUT` are
   defined and not written, so the time spent waiting for a person is inside the interval
   between the request and the record.
+- **A partial last line at start.** If the file the gate resumes ends without a newline,
+  for example after the gate was stopped in the middle of a write, what the gate does with
+  that line is not decided here.
 
 What the implementation PR tests first, as property tests committed before the code
 (CONTRIBUTING.md, "Property test before implementation"). None is written here:
@@ -956,6 +1030,15 @@ What the implementation PR tests first, as property tests committed before the c
   denial;
 - the same in learning mode;
 - a denied call writes one record and is not forwarded;
+- if the writer raises for a denied call, the host gets that denial with its own reason, the
+  upstream receives nothing, one line goes to stderr, and the log holds no record of it;
+- a write that fails after some of its bytes reached the file leaves only complete records,
+  the call is denied with `audit_unavailable`, and the next call is forwarded and recorded
+  with the next `seq`;
+- a write whose bytes cannot be removed makes every later call that would be forwarded a
+  denial with `audit_unavailable`, and the upstream receives nothing;
+- an error on close after the whole line was written is a failed write: the line is removed,
+  the call is denied, and `audit verify` accepts the file;
 - the Hub's counters and the posture tally for a replayed log are the same as before.
 
 Chain head is printed at `SESSION_END` and can be anchored externally (git note,

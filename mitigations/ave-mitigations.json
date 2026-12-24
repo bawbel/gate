@@ -1,5 +1,6 @@
 {
   "schema": "bawbel/ave-mitigations/v1",
+  "generated_against_ave_schema": "1.3.0",
   "mitigations": {
     "AVE-2026-00041": {
       "review_status": "reviewed",
@@ -9,6 +10,11 @@
         "bawbel-gate/github-mcp-exfil/AVE-2026-00041/1",
         "bawbel-gate/github-mcp-exfil/AVE-2026-00041/2"
       ],
+      "derives_from": {
+        "strategy": ["validate_input", "pin_integrity"],
+        "enforcement_point": "server_card_fetch",
+        "trifecta_control": "break_untrusted_content"
+      },
       "manifest_stanza": {
         "integrity_watch": [
           {"kind": "tool_schema", "on_drift": "suspend"}
@@ -28,6 +34,11 @@
       "rule_ids": [
         "bawbel-gate/tool-schema-drift/AVE-2026-00042/1"
       ],
+      "derives_from": {
+        "strategy": ["deny_by_default", "validate_input", "isolate_scope"],
+        "enforcement_point": "agent_framework",
+        "trifecta_control": "break_untrusted_content"
+      },
       "manifest_stanza": {
         "integrity_watch": [
           {"kind": "tool_schema", "on_drift": "suspend"}

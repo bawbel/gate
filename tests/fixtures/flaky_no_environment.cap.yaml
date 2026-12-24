@@ -1,0 +1,23 @@
+schema: bawbel/capability-manifest/v1
+subject:
+  kind: mcp-server
+  name: flaky
+  transport: stdio
+
+provenance_class: tool.response.flaky
+instruction_authority: none
+
+trifecta:
+  private_data: false
+  untrusted_content: false
+  external_comms: false
+
+grants:
+  tools:
+    - name: echo
+      effect: allow
+    - name: "*"
+      effect: deny
+
+# No `environment` member: a server of this manifest that fails to start gets the second stderr
+# line of DESIGN.md 3.4 point 8. tests/fixtures/handshake_probe.cap.yaml declares `environment`.

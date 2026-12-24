@@ -73,6 +73,8 @@ REASON_APPROVAL_TIMEOUT = "approval_timeout"
 REASON_APPROVAL_DENIED = "approval_denied"
 REASON_DRIFT_SUSPENDED = "drift:suspended"
 REASON_PARSE_ERROR = "parse_error"
+REASON_AUDIT_UNAVAILABLE = "audit_unavailable"
+REASON_UPSTREAM_UNAVAILABLE = "upstream_unavailable"  # DESIGN.md 3.3, "An upstream that fails"
 
 # --- AVE record identifiers ---
 AVE_ID_PATTERN = r"^AVE-\d{4}-\d{5}$"
@@ -109,6 +111,10 @@ INSTRUCTION_AUTHORITY_FULL = "full"
 REVIEW_STATUS_UNREVIEWED = "unreviewed"
 REVIEW_STATUS_LLM_DRAFTED = "llm_drafted"
 REVIEW_STATUS_REVIEWED = "reviewed"
+
+# --- The mitigations file that comes with the gate (see DESIGN.md 9.1, 11.5) ---
+MITIGATIONS_DIR_NAME = "mitigations"
+MITIGATIONS_FILE_NAME = "ave-mitigations.json"
 
 # --- Rule ID format for stanza-to-rule provenance (see BAWBEL_GATE_MITIGATIONS_SPEC.md 4) ---
 RULE_ID_PREFIX = "bawbel-gate"

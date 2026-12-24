@@ -5,6 +5,10 @@ test, no change to the baseline, and nothing decided. It tests the environment r
 ([#232](https://github.com/bawbel/gate/pull/232)) and its implementation
 ([#233](https://github.com/bawbel/gate/pull/233)) against upstream commands that actually run.
 
+It ran no published MCP server. The follow-up that did, for four official servers, is
+[UPSTREAM-ENV-PUBLISHED-SERVERS.md](UPSTREAM-ENV-PUBLISHED-SERVERS.md)
+([#366](https://github.com/bawbel/gate/issues/366)).
+
 Every claim carries a tag. **VERIFIED**: run on 2026-11-26, with the case named. **SOURCED**: read from
 a file. **UNVERIFIED**: stated without either, and said so.
 

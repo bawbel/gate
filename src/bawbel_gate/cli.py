@@ -276,22 +276,29 @@ def lint(
 ) -> None:
     """Validate manifests in MANIFEST_DIR against the capability-manifest schema."""
     import yaml as _yaml
-    from bawbel_gate._schemas import schema_capability_manifest
     from bawbel_gate.lint_checks import unenforced_declarations
-    import jsonschema
+    from bawbel_gate.policy.manifest import schema_problems, yaml_problem
 
-    cap_schema = schema_capability_manifest()
-    validator = jsonschema.Draft202012Validator(cap_schema)
     errors_found = False
 
     for manifest_file in sorted(manifest_dir.rglob("*.yaml")):
-        raw = _yaml.safe_load(manifest_file.read_text(encoding="utf-8"))
-        errs = list(validator.iter_errors(raw))
+        # DESIGN.md 4: an error names the field and the expected type and repeats no value.
+        try:
+            raw = _yaml.safe_load(manifest_file.read_text(encoding="utf-8"))
+        except UnicodeDecodeError:
+            errors_found = True
+            click.echo(f"FAIL {manifest_file.name}: not valid UTF-8 text")
+            continue
+        except _yaml.YAMLError as exc:
+            errors_found = True
+            click.echo(f"FAIL {manifest_file.name}: {yaml_problem(exc)}")
+            continue
+        errs = schema_problems(raw)
         if errs:
             errors_found = True
             click.echo(f"FAIL {manifest_file.name}: {len(errs)} schema error(s)")
-            for e in errs:
-                click.echo(f"  {e.json_path}: {e.message}")
+            for message in errs:
+                click.echo(f"  {message}")
             continue
 
         # Warn only. See DESIGN.md 11.5: a warning never changes the exit code.
@@ -348,13 +355,18 @@ def verify(tools_json: Path, manifest_file: Path, accept: bool) -> None:
     import json as _json
     import yaml as _yaml
     from bawbel_gate.integrity.pinning import pin_tool_schema, detect_drift
+    from bawbel_gate.policy.manifest import ManifestError, parse_manifest_text, read_manifest_text
 
     tools = _json.loads(tools_json.read_text(encoding="utf-8"))
     if not isinstance(tools, list):
         click.echo("bawbel-gate: tools JSON must be a list of tool objects", err=True)
         sys.exit(1)
 
-    manifest_raw = _yaml.safe_load(manifest_file.read_text(encoding="utf-8"))
+    try:
+        manifest_raw = parse_manifest_text(read_manifest_text(manifest_file), manifest_file)
+    except ManifestError as exc:
+        click.echo(f"bawbel-gate: {exc}", err=True)
+        sys.exit(1)
     subject = manifest_raw.get("subject", {})
     if not isinstance(subject, dict):
         click.echo(f"bawbel-gate: {manifest_file.name}: subject must be a mapping", err=True)
@@ -457,25 +469,24 @@ def verify(tools_json: Path, manifest_file: Path, accept: bool) -> None:
               help="Proceed even if the stanza review_status is not 'reviewed'.")
 @click.option(
     "--mitigations",
-    default="mitigations/ave-mitigations.json",
+    default=None,
     type=click.Path(path_type=Path),
-    help="Path to ave-mitigations.json.",
-    show_default=True,
+    help="Path to ave-mitigations.json. Default: the file packaged with bawbel-gate.",
 )
 @click.option("--write", is_flag=True, default=False,
               help="Write the merged manifest back to --manifest.")
 def harden(
     ave_id: str, manifest: Path | None, allow_unreviewed: bool,
-    mitigations: Path, write: bool,
+    mitigations: Path | None, write: bool,
 ) -> None:
     """Merge an AVE mitigation stanza into a capability manifest. See DESIGN.md 11.5."""
-    from bawbel_gate.integrity.harden import apply_harden, HardenError
+    from bawbel_gate.integrity.harden import apply_harden, default_mitigations_path, HardenError
 
     try:
         result = apply_harden(
             ave_id=ave_id,
             manifest_path=manifest,
-            mitigations_path=mitigations,
+            mitigations_path=mitigations if mitigations is not None else default_mitigations_path(),
             allow_unreviewed=allow_unreviewed,
             write=write,
         )
