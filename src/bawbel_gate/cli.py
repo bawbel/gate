@@ -127,24 +127,40 @@ def _warn_if_argument_text(obs: Path) -> None:
 def _run_learn_serve(cfg, console_state, keep_values=False) -> None:  # type: ignore[no-untyped-def]
     """Transparent proxy with learning recorder. See DESIGN.md 7.5, mux/proxy.py."""
     from bawbel_gate.mux.proxy import run_learn
+    from bawbel_gate.mux.transport import HostSpeaksHttp2
     from bawbel_gate.policy.manifest import ManifestError
     try:
         run_learn(cfg, console_state=console_state, keep_argument_values=keep_values)
     except KeyboardInterrupt:
         click.echo("bawbel-gate: stopped", err=True)
+    except HostSpeaksHttp2:
+        _refuse_http2_host()
     except ManifestError as exc:
         click.echo(f"bawbel-gate: manifest error: {exc}", err=True)
         sys.exit(1)
 
 
+def _refuse_http2_host() -> None:
+    """DESIGN.md 3.3, "A host that speaks HTTP/2": one stderr line, no stdout, status 1."""
+    click.echo(
+        "bawbel-gate: this client needs MCP over HTTP/2, which this version of the gate does not "
+        "support",
+        err=True,
+    )
+    sys.exit(1)
+
+
 def _run_enforce_serve(cfg, console_state) -> None:  # type: ignore[no-untyped-def]
     """Full enforcement proxy. See DESIGN.md 3.3, 5.2, mux/proxy.py."""
     from bawbel_gate.mux.proxy import run_enforce
+    from bawbel_gate.mux.transport import HostSpeaksHttp2
     from bawbel_gate.policy.manifest import ManifestError
     try:
         run_enforce(cfg, console_state=console_state)
     except KeyboardInterrupt:
         click.echo("bawbel-gate: stopped", err=True)
+    except HostSpeaksHttp2:
+        _refuse_http2_host()
     except ManifestError as exc:
         click.echo(f"bawbel-gate: manifest error: {exc}", err=True)
         sys.exit(1)

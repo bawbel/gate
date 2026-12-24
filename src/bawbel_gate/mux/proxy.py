@@ -19,6 +19,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import itertools
+import re
 import subprocess  # nosec B404 # noqa: S404 -- only .wait()/.terminate(), spawn is transport.py
 import sys
 import time
@@ -40,6 +41,7 @@ from bawbel_gate._const import (
     EVENT_SESSION_END,
     EVENT_SESSION_START,
     JSONRPC_METHOD_NOT_FOUND,
+    JSONRPC_UNSUPPORTED_PROTOCOL_VERSION,
     MCP_PEER_NAME,
     MCP_META_PROTOCOL_VERSION, MCP_PROTOCOL_VERSION, MCP_STATELESS_PROTOCOL_VERSION,
     REASON_AUDIT_UNAVAILABLE,
@@ -57,7 +59,9 @@ from bawbel_gate.mux.config import GateConfig
 from bawbel_gate.mux.namespace import from_namespaced, to_namespaced
 from bawbel_gate.mux.session import SessionState
 from bawbel_gate.mux.environment import build_upstream_env, names_passed
-from bawbel_gate.mux.transport import read_messages, spawn_server, warn, write_message
+from bawbel_gate.mux.transport import (
+    read_host_messages, read_messages, spawn_server, warn, write_message,
+)
 from bawbel_gate.ops.otel import emit_alert_event, record_decision_span
 from bawbel_gate.policy.approval import request_approval
 from bawbel_gate.policy.engine import Decision, resolve
@@ -87,7 +91,7 @@ def run_enforce(
     host_out = host_out or sys.stdout
     ctx = _bootstrap(cfg, console_state, enforce=True)
     try:
-        for message in read_messages(host_in):
+        for message in read_host_messages(host_in):
             response = _dispatch_enforce(message, ctx, cfg, approval_input_fn)
             if response is not None:
                 write_message(host_out, _declared_revision_result(message, response))
@@ -111,7 +115,7 @@ def run_learn(
     ctx = _bootstrap(cfg, console_state, enforce=False)
     recorder = LearnRecorder(keep_values=keep_argument_values)
     try:
-        for message in read_messages(host_in):
+        for message in read_host_messages(host_in):
             response = _dispatch_learn(message, ctx, recorder)
             if response is not None:
                 write_message(host_out, _declared_revision_result(message, response))
@@ -153,7 +157,8 @@ def _bootstrap(cfg: GateConfig, console_state: ConsoleState | None, *, enforce: 
         call_ids[server_cfg.name] = itertools.count(3)
 
         live_tools: list[dict] = []
-        if _handshake(proc, server_cfg.name):
+        handshake = _handshake(proc, server_cfg.name)
+        if handshake.ok:
             tools_resp = _send_and_recv(
                 proc, server_cfg.name,
                 {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
@@ -166,15 +171,20 @@ def _bootstrap(cfg: GateConfig, console_state: ConsoleState | None, *, enforce: 
             # Fail closed (DESIGN.md 3.3): a server that refused the handshake is suspended,
             # so none of its tools are listed and tools/call to it is denied, not forwarded.
             session.suspend_server(server_cfg.name)
-            warn(f"upstream {server_cfg.name}: initialize failed, server suspended")
-            if not manifest.environment_declared:
-                # DESIGN.md 3.4 point 8: there is no migration aid, only this line. It names
-                # the field and no value.
-                warn(
-                    f"upstream {server_cfg.name}: started with the baseline only, because its "
-                    f"manifest has no environment member; list the variables it needs in "
-                    f"environment.allow"
-                )
+            if handshake.versions is not None:
+                # Error -32022 (DESIGN.md 3.3): the server does not support the version the gate
+                # sends. A variable is not the cause, so the environment line is not written.
+                warn(_unsupported_version_line(server_cfg.name, handshake.versions))
+            else:
+                warn(f"upstream {server_cfg.name}: initialize failed, server suspended")
+                if not manifest.environment_declared:
+                    # DESIGN.md 3.4 point 8: there is no migration aid, only this line. It names
+                    # the field and no value.
+                    warn(
+                        f"upstream {server_cfg.name}: started with the baseline only, because its "
+                        f"manifest has no environment member; list the variables it needs in "
+                        f"environment.allow"
+                    )
 
         if console_state is not None:
             console_state.manifests[server_cfg.name] = manifest
@@ -208,8 +218,19 @@ def _bootstrap(cfg: GateConfig, console_state: ConsoleState | None, *, enforce: 
     )
 
 
-def _handshake(proc: subprocess.Popen, server: str) -> bool:
-    """MCP initialize, then notifications/initialized. False when the upstream refused.
+@dataclass
+class _Handshake:
+    ok: bool
+    # Set for error -32022: the printable versions the server listed (DESIGN.md 3.3).
+    versions: list[str] | None = None
+
+
+_VERSION_IDENTIFIER = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_MAX_VERSIONS_PRINTED = 8
+
+
+def _handshake(proc: subprocess.Popen, server: str) -> _Handshake:
+    """MCP initialize, then notifications/initialized. Not ok when the upstream refused.
 
     The notification goes out once, after the initialize response has been read, and only
     when that response is a result. A server that answers with an error, or with anything
@@ -227,10 +248,43 @@ def _handshake(proc: subprocess.Popen, server: str) -> bool:
             },
         },
     )
+    error = response.get("error")
+    if isinstance(error, dict) and _is_unsupported_version(error):
+        return _Handshake(ok=False, versions=_listed_versions(error))
     if "error" in response or not isinstance(response.get("result"), dict):
-        return False
+        return _Handshake(ok=False)
     write_message(proc.stdin, {"jsonrpc": "2.0", "method": "notifications/initialized"})
-    return True
+    return _Handshake(ok=True)
+
+
+def _is_unsupported_version(error: dict) -> bool:
+    code = error.get("code")
+    return type(code) is int and code == JSONRPC_UNSUPPORTED_PROTOCOL_VERSION
+
+
+def _listed_versions(error: dict) -> list[str]:
+    """The entries of error.data.supported that can be printed: strings of the form YYYY-MM-DD,
+    at most eight. Nothing else the upstream wrote is kept (DESIGN.md 3.3)."""
+    data = error.get("data")
+    supported = data.get("supported") if isinstance(data, dict) else None
+    if not isinstance(supported, list):
+        return []
+    printable = [
+        entry for entry in supported
+        if isinstance(entry, str) and _VERSION_IDENTIFIER.fullmatch(entry)
+    ]
+    return printable[:_MAX_VERSIONS_PRINTED]
+
+
+def _unsupported_version_line(server: str, versions: list[str]) -> str:
+    listed = (
+        f"it supports {', '.join(versions)}" if versions
+        else "it did not say which versions it supports"
+    )
+    return (
+        f"upstream {server}: does not support MCP version {MCP_PROTOCOL_VERSION} "
+        f"(error {JSONRPC_UNSUPPORTED_PROTOCOL_VERSION}; {listed}), server suspended"
+    )
 
 
 def _check_drift(
