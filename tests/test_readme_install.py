@@ -11,7 +11,7 @@ TRY_IT = (REPO_ROOT / "docs" / "TRY-IT.md").read_text(encoding="utf-8")
 CHANGELOG = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
 
 PIPX = "pipx install bawbel-gate"
-PIPX_RC = "pipx install bawbel-gate==0.2.0rc1"
+PIPX_RC = "pipx install bawbel-gate==0.2.0rc2"
 UV = "uv tool install bawbel-gate"
 PIP = "pip install bawbel-gate"
 PIP_RC = "pip install --pre bawbel-gate"
@@ -103,10 +103,11 @@ def test_known_limits_says_the_gate_does_not_sandbox_the_servers_it_starts():
     )
 
 
-def test_the_changelog_lists_the_pipx_install_under_unreleased():
-    unreleased = re.search(r"^## \[Unreleased\]\n(.*?)(?=^## )", CHANGELOG, re.S | re.M).group(1)
-    assert "`pipx`" in unreleased and "does not sandbox" in _flat(unreleased)
-    assert "Windows (Python 3.12) is supported" in unreleased
+def test_the_changelog_lists_the_pipx_install_under_the_release_that_ships_it():
+    """It was listed under [Unreleased] until 0.2.0rc2, the first release that contains it."""
+    shipped = re.search(r"^## \[0\.2\.0rc2\][^\n]*\n(.*?)(?=^## )", CHANGELOG, re.S | re.M).group(1)
+    assert "`pipx`" in shipped and "does not sandbox" in _flat(shipped)
+    assert "Windows (Python 3.12) is supported" in shipped
 
 
 def test_the_try_it_setup_explains_the_same_launcher():

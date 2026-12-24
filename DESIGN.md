@@ -291,8 +291,12 @@ item 3), and each upstream receives only the ones its manifest names.
    exactly on POSIX and without regard to case on Windows. The gate passes the value it has
    and never invents one. An `allow` that is not a list of such names, the mapping form
    `{NAME: value}` included, is a manifest error at load, and the gate exits 1. The message
-   names the field and the expected type only, and never a value. Other manifest load errors
-   are out of scope here and are left to a follow-up issue.
+   names the field and the expected type only, and never a value. Every other manifest load
+   error follows the same rule (#347, implemented in #365): a schema error names the file,
+   the field path and what the schema expects, and a member name that the manifest chose and
+   the schema does not declare is shown as `<name>`; a YAML syntax error names the file, the
+   line, the column and the kind of error; a file that is not UTF-8 is refused without a
+   byte of it.
 3. **A declared name that is not set** in the gate's environment is not passed. The gate
    writes one line to stderr that names the server and the variable, and never a value.
 4. **No wildcard, no inherit-all and no migration aid.** A manifest cannot ask for the
