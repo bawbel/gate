@@ -22,7 +22,7 @@ import itertools
 import subprocess  # nosec B404 # noqa: S404 -- only .wait()/.terminate(), spawn is transport.py
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
@@ -45,6 +45,7 @@ from bawbel_gate._const import (
     REASON_AUDIT_UNAVAILABLE,
     REASON_DRIFT_SUSPENDED,
     REASON_NO_GRANT,
+    REASON_UPSTREAM_UNAVAILABLE,
     TRIFECTA_PRIVATE_DATA,
     TRIFECTA_UNTRUSTED_CONTENT,
 )
@@ -72,6 +73,37 @@ class _ProxyContext:
     call_ids: dict[str, "itertools.count[int]"]
     merged_tools: list[dict]
     writer: AuditWriter
+    # Servers suspended because they failed (DESIGN.md 3.3, "An upstream that fails"). They are
+    # also in session.suspended; this set says why, so their calls are denied with
+    # upstream_unavailable and not with drift:suspended.
+    unavailable: set[str] = field(default_factory=set)
+
+
+# How an upstream failed. Fixed values: nothing the upstream wrote, and no text of an error, is
+# kept or printed (DESIGN.md 3.3).
+_NOT_FOUND = "not_found"
+_NOT_STARTED = "not_started"
+_CLOSED_INPUT = "closed_input"
+_CLOSED_OUTPUT = "closed_output"
+_NOT_TEXT = "not_text"
+_NO_TOOL_LIST = "no_tool_list"
+# How long to wait for a process that stopped talking to say whether it has exited.
+_EXIT_WAIT_SECONDS = 0.5
+_NO_ENVIRONMENT_MEMBER_HINT = (
+    "upstream {server}: started with the baseline only, because its manifest has no environment "
+    "member; list the variables it needs in environment.allow"
+)
+_IN_FLIGHT_MESSAGE = "bawbel-gate: upstream unavailable; the call may have reached the server"
+
+
+class _UpstreamFailure(Exception):
+    """An upstream could not be used. Carries a kind from the values above and no upstream text."""
+
+    def __init__(self, kind: str, detail: str = "", step: str = "") -> None:
+        super().__init__(kind)
+        self.kind = kind
+        self.detail = detail  # the name of an error class, never its text
+        self.step = step
 
 
 def run_enforce(
@@ -134,6 +166,8 @@ def _bootstrap(cfg: GateConfig, console_state: ConsoleState | None, *, enforce: 
     merged_tools: list[dict] = []
     writer = AuditWriter.from_existing(cfg.audit_log)
 
+    unavailable: set[str] = set()
+
     for server_cfg in cfg.servers:
         manifest = load_manifest(server_cfg.manifest, server_cfg.name)
         manifests[server_cfg.name] = manifest
@@ -147,34 +181,44 @@ def _bootstrap(cfg: GateConfig, console_state: ConsoleState | None, *, enforce: 
                 f"upstream {server_cfg.name}: declared environment variable {name} is not set "
                 f"in the gate's environment, so it was not passed"
             )
-        proc = spawn_server(server_cfg.command, server_cfg.args, upstream_env.env)
-        session.upstream_env[server_cfg.name] = names_passed(upstream_env.env)
-        procs[server_cfg.name] = proc
-        call_ids[server_cfg.name] = itertools.count(3)
-
         live_tools: list[dict] = []
-        if _handshake(proc, server_cfg.name):
-            tools_resp = _send_and_recv(
-                proc, server_cfg.name,
-                {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
-            )
-            live_tools = tools_resp.get("result", {}).get("tools", [])
+        proc: subprocess.Popen | None = None
+        step = "initialize"
+        try:
+            proc = _spawn(server_cfg.command, server_cfg.args, upstream_env.env)
+            session.upstream_env[server_cfg.name] = names_passed(upstream_env.env)
+            procs[server_cfg.name] = proc
+            call_ids[server_cfg.name] = itertools.count(3)
 
-            if enforce and manifest.tool_schema_integrity:
-                _check_drift(manifest, server_cfg.name, live_tools, session, writer)
-        else:
-            # Fail closed (DESIGN.md 3.3): a server that refused the handshake is suspended,
-            # so none of its tools are listed and tools/call to it is denied, not forwarded.
-            session.suspend_server(server_cfg.name)
-            warn(f"upstream {server_cfg.name}: initialize failed, server suspended")
-            if not manifest.environment_declared:
-                # DESIGN.md 3.4 point 8: there is no migration aid, only this line. It names
-                # the field and no value.
-                warn(
-                    f"upstream {server_cfg.name}: started with the baseline only, because its "
-                    f"manifest has no environment member; list the variables it needs in "
-                    f"environment.allow"
+            if _handshake(proc, server_cfg.name):
+                step = "tools/list"
+                tools_resp = _send_and_recv(
+                    proc, server_cfg.name,
+                    {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
                 )
+                live_tools = _tools_of(tools_resp)
+
+                if enforce and manifest.tool_schema_integrity:
+                    _check_drift(manifest, server_cfg.name, live_tools, session, writer)
+            else:
+                # Fail closed (DESIGN.md 3.3): a server that refused the handshake is suspended,
+                # so none of its tools are listed and tools/call to it is denied, not forwarded.
+                session.suspend_server(server_cfg.name)
+                warn(f"upstream {server_cfg.name}: initialize failed, server suspended")
+                if not manifest.environment_declared:
+                    # DESIGN.md 3.4 point 8: there is no migration aid, only this line. It names
+                    # the field and no value.
+                    warn(_NO_ENVIRONMENT_MEMBER_HINT.format(server=server_cfg.name))
+        except _UpstreamFailure as failure:
+            # One upstream failing does not end the gate (DESIGN.md 3.3, "An upstream that
+            # fails"): this server is suspended and the others are started as before.
+            live_tools = []
+            when = f"before it answered {failure.step or step}"
+            _suspend_failed(
+                session, unavailable, server_cfg.name, _describe(proc, failure, when),
+            )
+            if proc is not None and not manifest.environment_declared:
+                warn(_NO_ENVIRONMENT_MEMBER_HINT.format(server=server_cfg.name))
 
         if console_state is not None:
             console_state.manifests[server_cfg.name] = manifest
@@ -204,7 +248,7 @@ def _bootstrap(cfg: GateConfig, console_state: ConsoleState | None, *, enforce: 
 
     return _ProxyContext(
         session=session, manifests=manifests, procs=procs, call_ids=call_ids,
-        merged_tools=merged_tools, writer=writer,
+        merged_tools=merged_tools, writer=writer, unavailable=unavailable,
     )
 
 
@@ -229,8 +273,36 @@ def _handshake(proc: subprocess.Popen, server: str) -> bool:
     )
     if "error" in response or not isinstance(response.get("result"), dict):
         return False
-    write_message(proc.stdin, {"jsonrpc": "2.0", "method": "notifications/initialized"})
+    try:
+        write_message(proc.stdin, {"jsonrpc": "2.0", "method": "notifications/initialized"})
+    except (OSError, ValueError):  # a closed pipe, or a closed file
+        raise _UpstreamFailure(_CLOSED_INPUT, step="tools/list") from None
     return True
+
+
+def _spawn(command: str, args: list[str], env: dict[str, str]) -> subprocess.Popen:
+    """Start an upstream. A command that cannot be started is a failure of that upstream only."""
+    try:
+        return spawn_server(command, args, env)
+    except FileNotFoundError:
+        raise _UpstreamFailure(_NOT_FOUND) from None
+    except OSError as exc:
+        raise _UpstreamFailure(_NOT_STARTED, detail=type(exc).__name__) from None
+
+
+def _tools_of(response: dict) -> list[dict]:
+    """The tools in a tools/list response.
+
+    An error response lists none, as before. A result that is not an object, or a `tools` member
+    that is not a list of objects with a string name, is a failure of the upstream.
+    """
+    result = response.get("result", {})
+    tools = result.get("tools", []) if isinstance(result, dict) else None
+    if not isinstance(tools, list) or not all(
+        isinstance(tool, dict) and isinstance(tool.get("name"), str) for tool in tools
+    ):
+        raise _UpstreamFailure(_NO_TOOL_LIST)
+    return tools
 
 
 def _check_drift(
@@ -259,14 +331,34 @@ def _send_and_recv(proc: subprocess.Popen, server: str, message: dict) -> dict:
 
     Nothing else the server writes reaches the host (DESIGN.md 3.3): notifications
     and responses to other ids are dropped, and server-to-client requests are refused.
+    An upstream that cannot be written to, ends, or writes output that is not text raises
+    _UpstreamFailure. Only the pipes of the upstream are guarded here: an error on the host's
+    side is not an upstream failure.
     """
-    write_message(proc.stdin, message)
+    try:
+        write_message(proc.stdin, message)
+    except UnicodeEncodeError:
+        raise  # the message cannot be encoded for the pipe: not a failure of the upstream
+    except (OSError, ValueError):  # BrokenPipeError is an OSError; ValueError is a closed file
+        raise _UpstreamFailure(_CLOSED_INPUT) from None
     incoming = read_messages(proc.stdout)
     while True:
-        upstream_message = next(incoming)
+        try:
+            upstream_message = next(incoming)
+        except StopIteration:
+            raise _UpstreamFailure(_CLOSED_OUTPUT) from None
+        except UnicodeDecodeError:
+            raise _UpstreamFailure(_NOT_TEXT) from None
+        except (OSError, ValueError):
+            raise _UpstreamFailure(_CLOSED_OUTPUT) from None
         if _is_response_to(upstream_message, message["id"]):
             return upstream_message
-        _refuse_unsolicited(proc, server, upstream_message)
+        try:
+            _refuse_unsolicited(proc, server, upstream_message)
+        except UnicodeEncodeError:
+            raise _UpstreamFailure(_NOT_TEXT) from None  # the refusal repeats the upstream's text
+        except (OSError, ValueError):
+            raise _UpstreamFailure(_CLOSED_INPUT) from None
 
 
 def _is_response_to(upstream_message, request_id) -> bool:
@@ -313,6 +405,45 @@ def _shutdown(ctx: _ProxyContext) -> None:
     sys.stderr.write(f"bawbel-gate: session end -- chain head {head}\n")
 
 
+def _describe(proc: subprocess.Popen | None, failure: _UpstreamFailure, when: str) -> str:
+    """What happened to an upstream, in the words of DESIGN.md 3.3. Never text from the upstream.
+
+    `when` is "before it answered initialize" or "during a call". An upstream that stopped talking
+    is reported as exited, with its status, if it has exited by now.
+    """
+    if failure.kind == _NOT_FOUND:
+        return "its command was not found"
+    if failure.kind == _NOT_STARTED:
+        return f"could not be started ({failure.detail})"
+    if failure.kind == _NO_TOOL_LIST:
+        return "answered tools/list with a result that has no list of tools"
+    if failure.kind == _NOT_TEXT:
+        return f"wrote output that is not text {when}"
+    status = _exit_status(proc)
+    if status is not None:
+        return f"exited {when} (exit status {status})"
+    side = "input" if failure.kind == _CLOSED_INPUT else "output"
+    return f"closed its {side} {when}"
+
+
+def _exit_status(proc: subprocess.Popen | None) -> int | None:
+    if proc is None:
+        return None
+    try:
+        return proc.wait(timeout=_EXIT_WAIT_SECONDS)
+    except subprocess.TimeoutExpired:
+        return None
+
+
+def _suspend_failed(
+    session: SessionState, unavailable: set[str], server: str, what: str,
+) -> None:
+    """Suspend a server that failed, and write the one line that names it and says why."""
+    session.suspend_server(server)
+    unavailable.add(server)
+    warn(f"upstream {server}: {what}, server suspended")
+
+
 # ---------------------------------------------------------------------------
 # Enforce-mode dispatch
 # ---------------------------------------------------------------------------
@@ -352,6 +483,12 @@ def _handle_tools_call(
         return decision.to_jsonrpc_error(request_id)
 
     manifest = ctx.manifests.get(server)
+    if server in ctx.unavailable:
+        # Suspended because it failed (DESIGN.md 3.3): denied before the decision pipeline, and not
+        # with the reason that says drift.
+        decision = Decision(effect=EFFECT_DENY, reason=REASON_UPSTREAM_UNAVAILABLE)
+        _record_denial(ctx, server, bare_tool, decision, args, manifest)
+        return decision.to_jsonrpc_error(request_id)
     if manifest is None or ctx.session.is_suspended(server):
         decision = Decision(effect=EFFECT_DENY, reason=REASON_DRIFT_SUSPENDED)
         _record_denial(ctx, server, bare_tool, decision, args, manifest)
@@ -410,7 +547,19 @@ def _forward_and_tag(request_id, server: str, bare_tool: str, args: dict, ctx: _
         "jsonrpc": "2.0", "id": upstream_id, "method": "tools/call",
         "params": {"name": bare_tool, "arguments": args},
     }
-    upstream_resp = _send_and_recv(proc, server, upstream_req)
+    try:
+        upstream_resp = _send_and_recv(proc, server, upstream_req)
+    except _UpstreamFailure as failure:
+        # DESIGN.md 3.3, "An upstream that fails": the host gets an error for this call, the server
+        # is suspended, and nothing the server answered reaches the session, so no taint is added.
+        # The CALL_DECIDED record was written before the forward and stays as it is.
+        _suspend_failed(
+            ctx.session, ctx.unavailable, server, _describe(proc, failure, "during a call"),
+        )
+        error = Decision(effect=EFFECT_DENY, reason=REASON_UPSTREAM_UNAVAILABLE)
+        response = error.to_jsonrpc_error(request_id)
+        response["error"]["message"] = _IN_FLIGHT_MESSAGE
+        return response
 
     manifest = ctx.manifests[server]
     ctx.session.add_taint(manifest.provenance_class)
@@ -448,6 +597,11 @@ def _dispatch_learn(message: dict, ctx: _ProxyContext, recorder: LearnRecorder) 
             server, bare_tool = from_namespaced(namespaced)
         except ValueError:
             return _method_not_found(request_id, "tools/call")
+        if server in ctx.unavailable:
+            # Suspended because it failed (DESIGN.md 3.3): the same error, and nothing is forwarded.
+            return Decision(
+                effect=EFFECT_DENY, reason=REASON_UPSTREAM_UNAVAILABLE,
+            ).to_jsonrpc_error(request_id)
         if server not in ctx.procs:
             # Nothing can be forwarded to a server the gate does not have, so nothing is recorded
             # as decided to forward (DESIGN.md 8.6). It used to raise KeyError and end the gate.
