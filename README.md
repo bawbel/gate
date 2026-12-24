@@ -433,10 +433,11 @@ bawbel-gate harden --ave AVE-2026-00041 \
   --manifest manifests/github-mcp.cap.yaml --write
 ```
 
-`harden` reads `mitigations/ave-mitigations.json` relative to the current directory. That
-file ships in this repository, not in the installed package: run from a clone, or pass
-`--mitigations PATH`. Stanzas whose `review_status` is not `reviewed` are refused unless
-`--allow-unreviewed` is passed.
+`harden` reads the mitigations file that is packaged with `bawbel-gate`, from any directory.
+`--mitigations PATH` reads another file. In 0.2.0rc1 the file is not in the package and the
+default is read from the current directory: pass `--mitigations PATH`, or run from a clone.
+Stanzas whose `review_status` is not `reviewed` are refused unless `--allow-unreviewed` is
+passed.
 
 ### 6. Enforce
 
@@ -650,7 +651,7 @@ Every command takes `--help`. `bawbel-gate --version` prints the installed versi
 | `learn synthesize` | Writes one draft manifest per observed server | `--out DIR` (required); `--obs PATH` (default `learn.observations.jsonl`) | Overwrites `<server>.cap.yaml` in `DIR`. Output is a draft, not policy |
 | `lint MANIFEST_DIR` | Validates every `*.yaml` under `MANIFEST_DIR` against the capability manifest schema | `--forbid-effect EFFECT`; `--tools-with FLAG`; `--schema` (accepted, no effect) | `--forbid-effect` fails on any `EFFECT` grant; `--tools-with` limits that to manifests whose `trifecta.FLAG` is true. Exit 1 on any failure. Also prints a `W-UNENFORCED` warning for each `subject.binary_integrity` and each `integrity_watch` entry of kind `binary` or `remote_resource`: the schema accepts them and the gate does not enforce them (#42). A warning does not change the exit code |
 | `verify TOOLS_JSON MANIFEST` | Compares a `tools/list` result against the manifest's `subject.tool_schema_integrity` pin | `--accept` | No pin: prints the hash, exit 0. Drift: exit 1 unless `--accept`. A top-level pin: exit 1, and `--accept` moves it under `subject`. `--accept` rewrites the manifest without comments |
-| `harden` | Merges an AVE record's `capability_mitigation` stanza into a manifest | `--ave AVE_ID` (required); `--manifest FILE`; `--write`; `--allow-unreviewed`; `--mitigations PATH` (default `mitigations/ave-mitigations.json`) | Prints the diff. Writes only with `--write`. Refuses unreviewed stanzas by default |
+| `harden` | Merges an AVE record's `capability_mitigation` stanza into a manifest | `--ave AVE_ID` (required); `--manifest FILE`; `--write`; `--allow-unreviewed`; `--mitigations PATH` (default: the file packaged with `bawbel-gate`) | Prints the diff. Writes only with `--write`. Refuses unreviewed stanzas by default |
 | `audit verify FILE` | Replays the hash chain | none | Exit 0: `ok: N records, chain intact`. Exit 1: first broken link on stderr |
 | `audit tail FILE` | Prints the last audit records as JSONL | `-n`, `--lines N` (default 20); `-f`, `--follow` | |
 | `posture` | Prints an agent risk posture report from an audit log | `--audit-log PATH` (default `bawbel-audit.jsonl`, env `BAWBEL_AUDIT_LOG`); `--json` | |
