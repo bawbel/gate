@@ -482,13 +482,17 @@ Remove `--learn` from the client args. In each session:
 
 An upstream that fails does not end the gate, and the other servers keep working. A server
 whose command cannot be found, that exits, that closes one of its pipes, that writes output that
-is not text, or whose `tools/list` result has no list of tools is suspended, and the gate writes one
+is not text, that writes a message nested too deeply or with a number with too many digits to
+read, or whose `tools/list` result has no list of tools is suspended, and the gate writes one
 stderr line that names the server and what happened. A call to it is denied with the reason
 `upstream_unavailable`. If the server fails while the gate waits for the answer to a call, the host
 gets an error for that call with the same reason and the message `bawbel-gate: upstream
 unavailable; the call may have reached the server`. The record of that call stays as it was
 written, and no second record is written. The gate does not start a failed server again: restart
-the gate. The `tools/list` the host received at the start does not change during the session.
+the gate. The `tools/list` the host received at the start does not change during the session. A lone surrogate
+(`\ud800`) in a string of an answer is valid JSON and is not text: the gate passes it to the host
+as the escape it was and does not suspend the server, except in a `tools/list` that it has to hash
+for a pin, where the server is suspended.
 
 #### Approvals
 
@@ -699,7 +703,7 @@ The reasons the code sets in `data.reason` on a deny. Each deny carries exactly 
 | `approval_denied` | The approval was denied. Under an MCP client, the terminal channel also produces this when it consumes a client message (see [Approvals](https://github.com/bawbel/gate#approvals)) |
 | `approval_timeout` | No approval answer within `approval.timeout_seconds` |
 | `drift:suspended` | The server is suspended after tool-schema drift, or the `{server}` prefix names no configured server |
-| `upstream_unavailable` | The server is suspended because it failed: its command was not found, it exited, it closed a pipe, or it wrote output that is not text. The call that was in flight when it failed gets this reason with a message that says the call may have reached the server |
+| `upstream_unavailable` | The server is suspended because it failed: its command was not found, it exited, it closed a pipe, it wrote output that is not text, or it wrote a message too deeply nested or with a number too long to read. The call that was in flight when it failed gets this reason with a message that says the call may have reached the server |
 | `audit_unavailable` | The gate could not write the audit record of a call it would have forwarded, so it did not forward it. Learning mode does the same. After a failed write that could not be removed, every such call gets it until the gate is restarted |
 
 If the audit record of a call that the gate denies cannot be written, the denial keeps its own
