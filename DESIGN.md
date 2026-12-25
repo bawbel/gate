@@ -185,11 +185,12 @@ Host to gate:
 
 **A host that speaks HTTP/2.** The gate speaks newline-delimited JSON-RPC on its standard
 input and output, and no other framing. If the first line that is not blank is `PRI * HTTP/2.0`,
-the first line of the HTTP/2 client connection preface (RFC 9113, 3.4), the gate writes one
-line to stderr, `bawbel-gate: this client needs MCP over HTTP/2, which this version of the
-gate does not support` (the `session end` line that every session ends with is written as
-well), writes nothing to stdout, stops the servers it started as it does at
-the end of any session, and `serve` exits with status 1. The line is checked as bytes, before
+the first line of the HTTP/2 client connection preface (RFC 9113, 3.4), the gate writes
+nothing to stdout, stops the servers it started and ends the session as it does at the end of
+any session, and `serve` exits with status 1. When nothing else warns, its standard error holds
+three lines: the line that names the mode, the `session end` line that every session ends with,
+and, last, `bawbel-gate: this client needs MCP over HTTP/2, which this version of the gate does
+not support`. Only that last line is about the preface. The first line is checked as bytes, before
 it is decoded, because the client sends a `SETTINGS` frame with the preface and its bytes are
 not text. Only the first line counts: a line `PRI * HTTP/2.0` that comes after any other line
 is a line that is not JSON, and is dropped with a warning as for any such line. A draft of the
