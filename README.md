@@ -644,11 +644,11 @@ request that added this section.
   network. Only its environment is limited (step 1).
 - The gate governs tool calls. A server's startup code runs with the user's rights and is not
   sandboxed: scan and review a server before you add it to `gate.yaml`, or run it isolated.
-- The gate speaks MCP 2025-06-18 as newline-delimited JSON-RPC on standard input and output, and
-  nothing else. A client whose first line is the HTTP/2 connection preface (`PRI * HTTP/2.0`) gets
-  one stderr line that says it needs MCP over HTTP/2, and exit status 1. A server that answers
-  `initialize` with `-32022` is suspended with a line that names the versions it lists: the gate
-  does not retry with another version.
+- The gate advertises MCP 2025-06-18 and reads and writes newline-delimited JSON-RPC on standard
+  input and output, and no other framing. A client whose first line is the HTTP/2 connection
+  preface (`PRI * HTTP/2.0`) gets one stderr line that says it needs MCP over HTTP/2, and exit
+  status 1. A server that answers `initialize` with `-32022` is suspended with a line that names
+  the versions it lists: the gate does not retry with another version.
 - Do not use `--console` under an MCP client: it writes the console URL line to stdout, the
   JSON-RPC channel.
 - Argument text: the audit log holds the unsalted hash only, the approval prompt shows values
