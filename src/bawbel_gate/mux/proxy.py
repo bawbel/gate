@@ -58,7 +58,9 @@ from bawbel_gate.mux.config import GateConfig
 from bawbel_gate.mux.namespace import from_namespaced, to_namespaced
 from bawbel_gate.mux.session import SessionState
 from bawbel_gate.mux.environment import build_upstream_env, names_passed
-from bawbel_gate.mux.transport import read_messages, spawn_server, warn, write_message
+from bawbel_gate.mux.transport import (
+    TOO_DEEP, UnreadableMessage, read_messages, spawn_server, warn, write_message,
+)
 from bawbel_gate.ops.otel import emit_alert_event, record_decision_span
 from bawbel_gate.policy.approval import request_approval
 from bawbel_gate.policy.engine import Decision, resolve
@@ -87,6 +89,8 @@ _CLOSED_INPUT = "closed_input"
 _CLOSED_OUTPUT = "closed_output"
 _NOT_TEXT = "not_text"
 _NO_TOOL_LIST = "no_tool_list"
+_TOO_DEEP = "too_deep"
+_TOO_MANY_DIGITS = "too_many_digits"
 # How long to wait for a process that stopped talking to say whether it has exited.
 _EXIT_WAIT_SECONDS = 0.5
 _NO_ENVIRONMENT_MEMBER_HINT = (
@@ -199,7 +203,12 @@ def _bootstrap(cfg: GateConfig, console_state: ConsoleState | None, *, enforce: 
                 live_tools = _tools_of(tools_resp)
 
                 if enforce and manifest.tool_schema_integrity:
-                    _check_drift(manifest, server_cfg.name, live_tools, session, writer)
+                    try:
+                        _check_drift(manifest, server_cfg.name, live_tools, session, writer)
+                    except UnicodeEncodeError:  # a lone surrogate: the list cannot be hashed
+                        raise _UpstreamFailure(_NOT_TEXT) from None
+                    except RecursionError:
+                        raise _UpstreamFailure(_TOO_DEEP) from None
             else:
                 # Fail closed (DESIGN.md 3.3): a server that refused the handshake is suspended,
                 # so none of its tools are listed and tools/call to it is denied, not forwarded.
@@ -349,6 +358,9 @@ def _send_and_recv(proc: subprocess.Popen, server: str, message: dict) -> dict:
             raise _UpstreamFailure(_CLOSED_OUTPUT) from None
         except UnicodeDecodeError:
             raise _UpstreamFailure(_NOT_TEXT) from None
+        except UnreadableMessage as exc:
+            kind = _TOO_DEEP if exc.reason == TOO_DEEP else _TOO_MANY_DIGITS
+            raise _UpstreamFailure(kind) from None
         except (OSError, ValueError):
             raise _UpstreamFailure(_CLOSED_OUTPUT) from None
         if _is_response_to(upstream_message, message["id"]):
@@ -419,6 +431,10 @@ def _describe(proc: subprocess.Popen | None, failure: _UpstreamFailure, when: st
         return "answered tools/list with a result that has no list of tools"
     if failure.kind == _NOT_TEXT:
         return f"wrote output that is not text {when}"
+    if failure.kind == _TOO_DEEP:
+        return f"wrote JSON nested too deeply to read {when}"
+    if failure.kind == _TOO_MANY_DIGITS:
+        return f"wrote a number with too many digits to read {when}"
     status = _exit_status(proc)
     if status is not None:
         return f"exited {when} (exit status {status})"

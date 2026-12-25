@@ -33,6 +33,19 @@ upstream that fails no longer ends the gate.
   does not restart a failed server. Learning mode follows the same rules. Before, each of these
   ended `serve` with a traceback, or with no message for a closed pipe. There is no time limit on an
   upstream: one that stays up and never answers still holds the gate.
+- An upstream answer that is nested too deeply to read, holds a number with too many digits, or
+  holds a lone surrogate no longer ends the gate (#382, DESIGN.md 3.3). Found in the review of
+  #379. JSON nested about 200,000 levels deep in an `initialize`, `tools/list` or `tools/call`
+  answer, and a lone surrogate (`"\ud800"`) in a `tools/list` or `tools/call` answer, ended
+  `serve` with `RecursionError` or `UnicodeEncodeError`, and every other server with it. Nesting
+  and a number of more than 4,300 digits are now a failure of that server, with a stderr line
+  that says `wrote JSON nested too deeply to read` or `wrote a number with too many digits to
+  read` (a number of 5,000 digits was reported as `closed its output`). A lone surrogate is valid
+  JSON and is not text: the gate passes it to the host as the escape it was and does not suspend
+  the server. It writes a message that its output cannot encode with every non-ASCII character
+  escaped, and any other message as before. A `tools/list` that has to be hashed for a pin and
+  cannot be, because of a lone surrogate or nesting, suspends that server at start with `wrote
+  output that is not text` or `wrote JSON nested too deeply to read`.
 - A manifest that `serve`, `lint`, `verify` or `harden` refuses no longer has a value from the manifest
   repeated in the error (#347). A schema error names the file, the field path and what the schema
   expects, and shows a member name that the manifest chose as `<name>`. A YAML syntax error names the
