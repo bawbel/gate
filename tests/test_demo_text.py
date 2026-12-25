@@ -90,6 +90,18 @@ def test_the_readme_section_on_a_changed_description_cites_lines_that_say_what_i
     assert "**It does nothing.**" in section
 
 
+def test_the_readme_names_the_design_section_it_relies_on_and_not_lines_of_design_md():
+    """Lines of DESIGN.md move when it is edited; the ones cited had come to hold a JSON schema."""
+    section = _section("What the gate does when a tool's description changes during a session")
+    assert not re.search(r"DESIGN\.md \(lines? \d+", section), "the README cites lines of DESIGN.md"
+    design = (REPO_ROOT / "DESIGN.md").read_text(encoding="utf-8")
+    heading = re.search(r"^### (6\.2) (.+)$", design, flags=re.MULTILINE)
+    assert heading, "DESIGN.md has no section 6.2"
+    assert f'DESIGN.md section {heading.group(1)}, "{heading.group(2)}"' in section
+    body = design[heading.end():].split("\n### ", 1)[0]
+    assert "VERIFY" in body and "ACTIVE" in body, "6.2 no longer describes VERIFY before ACTIVE"
+
+
 def test_the_readme_names_the_test_that_checks_the_behaviour_it_describes():
     section = _section("What the gate does when a tool's description changes during a session")
     assert "tests/test_demo_driver.py" in section
