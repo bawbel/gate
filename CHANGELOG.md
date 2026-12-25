@@ -11,6 +11,14 @@ itemized here; this file picks up from that baseline.
 
 ## [Unreleased]
 
+### Fixed
+
+- Learning mode no longer forwards a call to a server whose `initialize` was answered with an
+  error (#390, DESIGN.md 3.3). It answered the call with the server's result, recorded it as
+  allowed and wrote an observation of it, while enforcement denied it. Learning mode now answers
+  `-32031` with the reason `drift:suspended`, records the denial, and sends the server nothing
+  after its `initialize`: not the call, and no observation of it.
+
 ## [0.2.0rc2] - 2026-12-26
 
 Two behaviour changes for anyone upgrading from 0.2.0rc1: an upstream server no longer
