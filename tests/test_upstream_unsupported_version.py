@@ -65,9 +65,15 @@ class Outcome:
     records: list[dict]
     stderr: str
     state: object
+    bad_log: Path
 
     def named(self) -> list[str]:
         return [line for line in self.stderr.splitlines() if "upstream bad:" in line]
+
+    def received_by_bad(self) -> list[str]:
+        """The methods the -32022 server received, in order (the fixture logs each message)."""
+        entries = [json.loads(line) for line in self.bad_log.read_text().splitlines()]
+        return [entry["recv"]["method"] for entry in entries if "recv" in entry]
 
     def everything(self) -> str:
         return self.stderr + json.dumps(list(self.responses.values()))
@@ -117,7 +123,7 @@ def _run(
         stderr = err.read()
     sent = [json.loads(line) for line in host_out.getvalue().splitlines()]
     records = [json.loads(line) for line in (tmp_path / "audit.jsonl").read_text().splitlines()]
-    return Outcome(mode, {m["id"]: m for m in sent}, records, stderr, state)
+    return Outcome(mode, {m["id"]: m for m in sent}, records, stderr, state, tmp_path / "bad.log")
 
 
 def _params(modes, manifests):
@@ -179,6 +185,13 @@ class TestAServerThatAnswersInitializeWithMinus32022:
     def test_the_session_lists_the_server_as_suspended(self, answered):
         assert answered.session.suspended == {"bad"}
 
+    def test_the_gate_does_not_retry_the_server_receives_one_initialize_and_nothing_more(
+        self, answered,
+    ):
+        assert answered.received_by_bad() == ["initialize"], (
+            "no notifications/initialized, no tools/list, no second initialize with another version"
+        )
+
 
 class TestLearningModeFollowsTheSameRule:
     def test_the_other_server_works_and_one_line_names_the_versions(
@@ -191,6 +204,12 @@ class TestLearningModeFollowsTheSameRule:
         assert len(lines) == 1, outcome.stderr
         assert lines[0].endswith(EXPECTED[outcome.mode])
         assert "environment.allow" not in outcome.stderr
+        received = outcome.received_by_bad()
+        assert received[0] == "initialize"
+        assert "notifications/initialized" not in received and "tools/list" not in received, (
+            "learning mode forwards a call to a server that refused its handshake, as it did, "
+            "but the handshake itself is not retried"
+        )
 
 
 class TestUnsupportedVersionControls:
