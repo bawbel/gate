@@ -55,6 +55,10 @@ AT_START = {
                                   "server suspended",
     "tools_list_not_a_list": "answered tools/list with a result that has no list of tools, "
                              "server suspended",
+    "deep_on_initialize": "wrote JSON nested too deeply to read before it answered initialize, "
+                          "server suspended",
+    "deep_on_tools_list": "wrote JSON nested too deeply to read before it answered tools/list, "
+                          "server suspended",
 }
 DURING_A_CALL = {
     "exit_on_call": "exited during a call (exit status 3), server suspended",
@@ -62,6 +66,9 @@ DURING_A_CALL = {
     "binary_on_call_then_exit": "wrote output that is not text during a call, server suspended",
     "close_stdin_before_call": "closed its input during a call, server suspended",
     "close_stdout_on_call": "closed its output during a call, server suspended",
+    "deep_on_call": "wrote JSON nested too deeply to read during a call, server suspended",
+    "number_on_call": "wrote a number with too many digits to read during a call, "
+                      "server suspended",
 }
 ORDERS = [True, False]  # the failing server is listed before the good one, or after it
 

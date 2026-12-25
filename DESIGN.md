@@ -241,10 +241,12 @@ matches the request in value and type.
 
 **An upstream that fails.** One upstream that fails does not end the gate, and does not stop
 the other servers. An upstream fails when its command cannot be found, when it exits, when
-it closes its input so that a write to it fails, when it writes output that is not text, or
-when its `tools/list` result has no list of tools. A line that is not JSON is dropped with a
-warning, as above, and is a failure only if the upstream then ends. A manifest that does not
-load still ends the gate, and so does a host that goes away.
+it closes its input so that a write to it fails, when it writes output that is not text, when
+it writes a message that cannot be read because it is nested more deeply than the gate can read
+or holds a number with more digits than the gate can convert, or when its `tools/list` result
+has no list of tools. A line that is not JSON is dropped with a warning, as above, and is a
+failure only if the upstream then ends. A manifest that does not load still ends the gate, and
+so does a host that goes away.
 
 1. **At start.** The server is suspended (6.2) and the other servers are started and
    verified as before. The gate writes one line to stderr, `upstream NAME: WHAT, server
@@ -259,6 +261,8 @@ load still ends the gate, and so does a host that goes away.
    - `closed its input before it answered STEP` or `closed its output before it answered
      STEP`, when the process has not exited
    - `wrote output that is not text before it answered STEP`
+   - `wrote JSON nested too deeply to read before it answered STEP`
+   - `wrote a number with too many digits to read before it answered STEP`
    - `answered tools/list with a result that has no list of tools`
 
    A server that was started and whose manifest has no `environment` member gets the second
@@ -271,7 +275,8 @@ load still ends the gate, and so does a host that goes away.
    unavailable; the call may have reached the server`. The server is suspended. The gate
    writes one line, `upstream NAME: WHAT, server suspended`, where WHAT is `exited during a
    call (exit status N)`, `closed its input during a call`, `closed its output during a
-   call` or `wrote output that is not text during a call`. The `CALL_DECIDED` record of the
+   call`, `wrote output that is not text during a call`, `wrote JSON nested too deeply to read
+   during a call` or `wrote a number with too many digits to read during a call`. The `CALL_DECIDED` record of the
    call stays as it was written (8.6): its effect says the gate decided to forward the call,
    not that the upstream answered. No second record is written, and no taint is added,
    because nothing the upstream answered reached the host.
@@ -285,6 +290,14 @@ load still ends the gate, and so does a host that goes away.
    does not start it again.
 5. **Learning mode** follows the same rules. A call to a suspended server is answered with
    the same error and is not forwarded.
+
+**A lone surrogate.** A string in an upstream message can hold a lone surrogate, written as the
+escape `\ud800`. That is valid JSON, and it is not text: it has no UTF-8 form. The gate relays
+it to the host as the escape it was, and the server is not suspended. The gate writes a message
+that its output cannot encode with every non-ASCII character escaped, and any other message as
+before. A `tools/list` that the gate must hash for a pin (8.1) and cannot, because it holds a
+lone surrogate, is a failure of that server at start: `wrote output that is not text before it
+answered tools/list`.
 
 The gate sets no time limit on an upstream. One that stays running and never answers is not
 detected as a failure: the gate waits for it.
@@ -321,8 +334,12 @@ item 3), and each upstream receives only the ones its manifest names.
    exactly on POSIX and without regard to case on Windows. The gate passes the value it has
    and never invents one. An `allow` that is not a list of such names, the mapping form
    `{NAME: value}` included, is a manifest error at load, and the gate exits 1. The message
-   names the field and the expected type only, and never a value. Other manifest load errors
-   are out of scope here and are left to a follow-up issue.
+   names the field and the expected type only, and never a value. Every other manifest load
+   error follows the same rule (#347, implemented in #365): a schema error names the file,
+   the field path and what the schema expects, and a member name that the manifest chose and
+   the schema does not declare is shown as `<name>`; a YAML syntax error names the file, the
+   line, the column and the kind of error; a file that is not UTF-8 is refused without a
+   byte of it.
 3. **A declared name that is not set** in the gate's environment is not passed. The gate
    writes one line to stderr that names the server and the variable, and never a value.
 4. **No wildcard, no inherit-all and no migration aid.** A manifest cannot ask for the

@@ -13,6 +13,30 @@ itemized here; this file picks up from that baseline.
 
 ### Changed
 
+- A host that speaks HTTP/2 on the gate's standard input, and a server that answers `initialize`
+  with `-32022`, now get a message (#378, DESIGN.md 3.3). If the first line that is not blank on
+  standard input is `PRI * HTTP/2.0`, the first line of the HTTP/2 connection preface, `serve`
+  writes one stderr line that says the client needs MCP over HTTP/2, which this version does not
+  support, writes nothing to stdout, and exits with status 1. The line is checked as bytes, before
+  it is decoded, so the `SETTINGS` frame that follows the preface does not hide it where standard
+  input decodes strictly (for example `en_US.UTF-8`), and only the first line counts. Before, the
+  gate printed a `parse_error` warning for each line and waited, or, with a strict standard
+  input, ended with a `UnicodeDecodeError` traceback. A server that answers `initialize` with error
+  `-32022` is suspended with one stderr line that names the versions it lists in
+  `error.data.supported` (only entries of the form `YYYY-MM-DD`, at most eight, and nothing else it
+  wrote), and without the `environment.allow` line. Before, the line said only `initialize
+  failed`, and for a manifest with no `environment` member the environment line followed, which was
+  not the cause. The gate does not retry with another version.
+
+## [0.2.0rc2] - 2026-12-24
+
+Two behaviour changes for anyone upgrading from 0.2.0rc1: an upstream server no longer
+inherits the gate's environment, and a call whose audit record cannot be written is denied.
+Both are described below, with the manifest change the first one needs. A third is that an
+upstream that fails no longer ends the gate.
+
+### Changed
+
 - **Behaviour change:** an upstream that fails no longer ends the gate (#375, DESIGN.md 3.3). A
   server whose command cannot be found, that exits, that closes one of its pipes, that writes
   output that is not text, or whose `tools/list` result has no list of tools is suspended, and the
@@ -26,6 +50,19 @@ itemized here; this file picks up from that baseline.
   does not restart a failed server. Learning mode follows the same rules. Before, each of these
   ended `serve` with a traceback, or with no message for a closed pipe. There is no time limit on an
   upstream: one that stays up and never answers still holds the gate.
+- An upstream answer that is nested too deeply to read, holds a number with too many digits, or
+  holds a lone surrogate no longer ends the gate (#382, DESIGN.md 3.3). Found in the review of
+  #379. JSON nested about 200,000 levels deep in an `initialize`, `tools/list` or `tools/call`
+  answer, and a lone surrogate (`"\ud800"`) in a `tools/list` or `tools/call` answer, ended
+  `serve` with `RecursionError` or `UnicodeEncodeError`, and every other server with it. Nesting
+  and a number of more than 4,300 digits are now a failure of that server, with a stderr line
+  that says `wrote JSON nested too deeply to read` or `wrote a number with too many digits to
+  read` (a number of 5,000 digits was reported as `closed its output`). A lone surrogate is valid
+  JSON and is not text: the gate passes it to the host as the escape it was and does not suspend
+  the server. It writes a message that its output cannot encode with every non-ASCII character
+  escaped, and any other message as before. A `tools/list` that has to be hashed for a pin and
+  cannot be, because of a lone surrogate or nesting, suspends that server at start with `wrote
+  output that is not text` or `wrote JSON nested too deeply to read`.
 - A manifest that `serve`, `lint`, `verify` or `harden` refuses no longer has a value from the manifest
   repeated in the error (#347). A schema error names the file, the field path and what the schema
   expects, and shows a member name that the manifest chose as `<name>`. A YAML syntax error names the
@@ -46,6 +83,9 @@ itemized here; this file picks up from that baseline.
 - The README installs `bawbel-gate` with `pipx`, then `uv tool`, then `pip` inside a virtualenv, because `pip install`
   stops with `externally-managed-environment` on a Python that the operating system manages. It says that the MCP client needs
   `bawbel-gate` on its `PATH`, and that the gate does not sandbox the servers it starts.
+- The README says that a server behind a company proxy or a private certificate authority may also need
+  `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, `SSL_CERT_FILE` or `NODE_EXTRA_CA_CERTS`, which are not in the baseline,
+  and that without them the server can start and then fail on its first network call (#360, #362).
 - **Behaviour change:** an upstream server no longer inherits the gate's environment (#231).
   It starts with a short baseline plus the names its manifest lists under the new
   `environment.allow`, and nothing else. The baseline is `PATH`, `HOME`, `LANG`, `LC_ALL` and
@@ -77,23 +117,10 @@ itemized here; this file picks up from that baseline.
   log holds no record of the outcome. A record written by this version can therefore exist for
   a call that never reached the server. `audit verify`, the Hub's counters and `posture` are
   unchanged: they read the same record.
-- A host that speaks HTTP/2 on the gate's standard input, and a server that answers `initialize`
-  with `-32022`, now get a message (#378, DESIGN.md 3.3). If the first line that is not blank on
-  standard input is `PRI * HTTP/2.0`, the first line of the HTTP/2 connection preface, `serve`
-  writes one stderr line that says the client needs MCP over HTTP/2, which this version does not
-  support, writes nothing to stdout, and exits with status 1. The line is checked as bytes, before
-  it is decoded, so the `SETTINGS` frame that follows the preface does not hide it where standard
-  input decodes strictly (for example `en_US.UTF-8`), and only the first line counts. Before, the
-  gate printed a `parse_error` warning for each line and waited, or, with a strict standard
-  input, ended with a `UnicodeDecodeError` traceback. A server that answers `initialize` with error
-  `-32022` is suspended with one stderr line that names the versions it lists in
-  `error.data.supported` (only entries of the form `YYYY-MM-DD`, at most eight, and nothing else it
-  wrote), and without the `environment.allow` line. Before, the line said only `initialize
-  failed`, and for a manifest with no `environment` member the environment line followed, which was
-  not the cause. The gate does not retry with another version.
 
 ### Fixed
 
+- `scripts/manual_test.sh`, step A-01, accepts a pre-release build and honours `PYTHON` (#335, #336).
 - A write to the audit log that fails halfway no longer leaves a partial line (#229, DESIGN.md 8.6).
   The gate removes the bytes it added, if the size of the file shows they are the only ones added,
   and a line that was fully written when the file reported an error on close is removed too. If the
@@ -256,6 +283,7 @@ First release on PyPI: `pip install bawbel-gate`.
   ruleset: required signed commits, required PR review) hygiene that was
   previously either aspirational or entirely absent.
 
-[Unreleased]: https://github.com/bawbel/gate/compare/v0.2.0rc1...HEAD
+[Unreleased]: https://github.com/bawbel/gate/compare/v0.2.0rc2...HEAD
+[0.2.0rc2]: https://github.com/bawbel/gate/compare/v0.2.0rc1...v0.2.0rc2
 [0.2.0rc1]: https://github.com/bawbel/gate/compare/v0.1.0...v0.2.0rc1
 [0.1.0]: https://github.com/bawbel/gate/releases/tag/v0.1.0

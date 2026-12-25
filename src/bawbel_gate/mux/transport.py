@@ -19,6 +19,10 @@ from bawbel_gate._types import JsonRpcMessage
 # The first line of the HTTP/2 client connection preface (RFC 9113, 3.4).
 HTTP2_PREFACE_LINE = "PRI * HTTP/2.0"
 
+# Why a line of valid text could not be read as JSON (DESIGN.md 3.3, "An upstream that fails").
+TOO_DEEP = "too_deep"
+TOO_MANY_DIGITS = "too_many_digits"
+
 _SKIP: Any = object()
 
 
@@ -26,21 +30,35 @@ class HostSpeaksHttp2(Exception):
     """The host opened with the HTTP/2 connection preface (DESIGN.md 3.3)."""
 
 
+class UnreadableMessage(Exception):
+    """A line that json cannot read for a reason other than its syntax. Holds the reason only."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
 def _parse(line: str) -> Any:
     """One stripped, non-empty line as a message. A line that is not JSON is warned about and
-    comes back as _SKIP."""
+    comes back as _SKIP. A line that is valid text and cannot be read raises UnreadableMessage."""
     try:
         return json.loads(line)
     except json.JSONDecodeError as exc:
         warn(f"{REASON_PARSE_ERROR}: {exc}")
         return _SKIP
+    except RecursionError:
+        raise UnreadableMessage(TOO_DEEP) from None
+    except ValueError:
+        # The only other ValueError json.loads raises is the limit on the digits of an integer.
+        raise UnreadableMessage(TOO_MANY_DIGITS) from None
 
 
 def read_messages(stream: Iterable[str]) -> Iterator[JsonRpcMessage]:
     """Yield decoded JSON-RPC messages from a line-delimited stream.
 
-    Lines that are not valid JSON are skipped with a stderr warning.
-    EOF terminates the iterator.
+    Lines that are not valid JSON are skipped with a stderr warning. A line that is valid text
+    and cannot be read because it is nested too deeply, or holds a number with too many digits,
+    raises UnreadableMessage. EOF terminates the iterator.
     """
     for raw in stream:
         line = raw.strip()
@@ -86,9 +104,25 @@ def read_host_messages(stream: IO[str]) -> Iterator[JsonRpcMessage]:
 
 
 def write_message(stream: IO[str], message: JsonRpcMessage) -> None:
-    """Write a single JSON-RPC message to stream, terminated by newline."""
-    stream.write(json.dumps(message, separators=(",", ":"), ensure_ascii=False) + "\n")
+    """Write a single JSON-RPC message to stream, terminated by newline.
+
+    A message that the stream cannot encode, for example a string with a lone surrogate (the
+    escape \\ud800 is valid JSON and has no UTF-8 form), is written with every non-ASCII
+    character as an escape. Any other message is written as it is (DESIGN.md 3.3).
+    """
+    text = json.dumps(message, separators=(",", ":"), ensure_ascii=False)
+    if not text.isascii() and not _encodes(text, stream):
+        text = json.dumps(message, separators=(",", ":"))
+    stream.write(text + "\n")
     stream.flush()
+
+
+def _encodes(text: str, stream: IO[str]) -> bool:
+    try:
+        text.encode(getattr(stream, "encoding", None) or "utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 def deny_response(

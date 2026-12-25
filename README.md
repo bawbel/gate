@@ -14,7 +14,7 @@ configuration.
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/bawbel/gate/blob/main/LICENSE)
 [![PyPI](https://img.shields.io/pypi/v/bawbel-gate)](https://pypi.org/project/bawbel-gate/)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://github.com/bawbel/gate/blob/main/pyproject.toml)
-[![Status](https://img.shields.io/badge/status-pre--release%20(0.2.0rc1)-orange)](https://github.com/bawbel/gate#status-020rc1-pre-release)
+[![Status](https://img.shields.io/badge/status-pre--release%20(0.2.0rc2)-orange)](https://github.com/bawbel/gate#status-020rc2-pre-release)
 [![CI](https://github.com/bawbel/gate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/bawbel/gate/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/bawbel/gate/badge)](https://scorecard.dev/viewer/?uri=github.com/bawbel/gate)
 [![Security Policy](https://img.shields.io/badge/security-policy-blue)](https://github.com/bawbel/gate/blob/main/SECURITY.md)
@@ -23,10 +23,10 @@ configuration.
 
 ```bash
 pipx install bawbel-gate
-pipx install bawbel-gate==0.2.0rc1   # the 0.2.0rc1 release candidate
+pipx install bawbel-gate==0.2.0rc2   # the 0.2.0rc2 release candidate
 uv tool install bawbel-gate          # an alternative to pipx
 pip install bawbel-gate              # inside a virtualenv
-pip install --pre bawbel-gate        # the 0.2.0rc1 release candidate, inside a virtualenv
+pip install --pre bawbel-gate        # the 0.2.0rc2 release candidate, inside a virtualenv
 
 bawbel-gate serve --config gate.yaml --learn         # observe, enforce nothing
 bawbel-gate learn synthesize --out manifests/draft/  # draft manifests
@@ -41,14 +41,7 @@ what is not supported yet; [Commands](https://github.com/bawbel/gate#commands) l
 If you try it on your own setup, the [first-run report](https://github.com/bawbel/gate/issues/new?template=first-run-report.yml)
 form asks which step you reached and how long it took. Nothing is collected beyond what you type into it.
 
-## Status: 0.2.0rc1 (pre-release)
-
-> **This page describes unreleased code.** `environment.allow` is not in 0.2.0rc1 or 0.1.0.
-> Those versions pass the gate's whole environment to every upstream server, and refuse a
-> manifest that has an `environment` member.
-> If you installed one of them, follow the README of that version:
-> [0.2.0rc1](https://github.com/bawbel/gate/blob/v0.2.0rc1/README.md),
-> [0.1.0](https://github.com/bawbel/gate/blob/v0.1.0/README.md).
+## Status: 0.2.0rc2 (pre-release)
 
 The enforcement core (policy engine, taint tracking, trifecta invariant, audit chain),
 integrity pinning, learning mode, and the embedded console are implemented. The bawbel-hub
@@ -136,7 +129,7 @@ bawbel-gate --version
 `pip install` outside a virtualenv stops with `externally-managed-environment` (PEP 668) on a Python that is marked as
 externally managed, such as the system Python of Ubuntu 24.04.
 
-For the 0.2.0rc1 release candidate: `pipx install bawbel-gate==0.2.0rc1`, or `pip install --pre bawbel-gate` inside a
+For the 0.2.0rc2 release candidate: `pipx install bawbel-gate==0.2.0rc2`, or `pip install --pre bawbel-gate` inside a
 virtualenv.
 
 The MCP client config in step 2 starts `bawbel-gate` by name, so the client needs `bawbel-gate` on its `PATH`. pipx and
@@ -200,8 +193,6 @@ gh run view <run-id> --repo bawbel/gate --json jobs --jq '.jobs[] | [.name, .con
 ```
 
 ### 1. Write gate.yaml
-
-> **Unreleased:** `environment.allow` is not in 0.2.0rc1 or 0.1.0, which pass the gate's whole environment to every upstream server. For those versions, see the README of [0.2.0rc1](https://github.com/bawbel/gate/blob/v0.2.0rc1/README.md) or [0.1.0](https://github.com/bawbel/gate/blob/v0.1.0/README.md).
 
 ```yaml
 schema: bawbel/gate-config/v1    # exact string, required
@@ -285,8 +276,6 @@ Remove the direct entries for the upstream servers. A host that can reach a serv
 directly bypasses the gate (DESIGN.md 10, item 3).
 
 ### 3. Learn: record what the agent does
-
-> **Unreleased:** the manifest below has an `environment` member, which 0.2.0rc1 and 0.1.0 refuse: `serve` and `serve --learn` exit 1. For those versions, see the README of [0.2.0rc1](https://github.com/bawbel/gate/blob/v0.2.0rc1/README.md) or [0.1.0](https://github.com/bawbel/gate/blob/v0.1.0/README.md).
 
 Learning mode forwards every call, enforces nothing, and still writes the audit chain.
 
@@ -446,10 +435,8 @@ bawbel-gate harden --ave AVE-2026-00041 \
 ```
 
 `harden` reads the mitigations file that is packaged with `bawbel-gate`, from any directory.
-`--mitigations PATH` reads another file. In 0.2.0rc1 the file is not in the package and the
-default is read from the current directory: pass `--mitigations PATH`, or run from a clone.
-Stanzas whose `review_status` is not `reviewed` are refused unless `--allow-unreviewed` is
-passed.
+`--mitigations PATH` reads another file. Stanzas whose `review_status` is not `reviewed` are
+refused unless `--allow-unreviewed` is passed.
 
 ### 6. Enforce
 
@@ -482,13 +469,17 @@ Remove `--learn` from the client args. In each session:
 
 An upstream that fails does not end the gate, and the other servers keep working. A server
 whose command cannot be found, that exits, that closes one of its pipes, that writes output that
-is not text, or whose `tools/list` result has no list of tools is suspended, and the gate writes one
+is not text, that writes a message nested too deeply or with a number with too many digits to
+read, or whose `tools/list` result has no list of tools is suspended, and the gate writes one
 stderr line that names the server and what happened. A call to it is denied with the reason
 `upstream_unavailable`. If the server fails while the gate waits for the answer to a call, the host
 gets an error for that call with the same reason and the message `bawbel-gate: upstream
 unavailable; the call may have reached the server`. The record of that call stays as it was
 written, and no second record is written. The gate does not start a failed server again: restart
-the gate. The `tools/list` the host received at the start does not change during the session.
+the gate. The `tools/list` the host received at the start does not change during the session. A lone surrogate
+(`\ud800`) in a string of an answer is valid JSON and is not text: the gate passes it to the host
+as the escape it was and does not suspend the server, except in a `tools/list` that it has to hash
+for a pin, where the server is suspended.
 
 #### Approvals
 
@@ -704,7 +695,7 @@ The reasons the code sets in `data.reason` on a deny. Each deny carries exactly 
 | `approval_denied` | The approval was denied. Under an MCP client, the terminal channel also produces this when it consumes a client message (see [Approvals](https://github.com/bawbel/gate#approvals)) |
 | `approval_timeout` | No approval answer within `approval.timeout_seconds` |
 | `drift:suspended` | The server is suspended after tool-schema drift, or the `{server}` prefix names no configured server |
-| `upstream_unavailable` | The server is suspended because it failed: its command was not found, it exited, it closed a pipe, or it wrote output that is not text. The call that was in flight when it failed gets this reason with a message that says the call may have reached the server |
+| `upstream_unavailable` | The server is suspended because it failed: its command was not found, it exited, it closed a pipe, it wrote output that is not text, or it wrote a message too deeply nested or with a number too long to read. The call that was in flight when it failed gets this reason with a message that says the call may have reached the server |
 | `audit_unavailable` | The gate could not write the audit record of a call it would have forwarded, so it did not forward it. Learning mode does the same. After a failed write that could not be removed, every such call gets it until the gate is restarted |
 
 If the audit record of a call that the gate denies cannot be written, the denial keeps its own
