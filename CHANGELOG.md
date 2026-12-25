@@ -11,7 +11,7 @@ itemized here; this file picks up from that baseline.
 
 ## [Unreleased]
 
-## [0.2.0rc2] - 2026-12-24
+## [0.2.0rc2] - 2026-12-26
 
 Two behaviour changes for anyone upgrading from 0.2.0rc1: an upstream server no longer
 inherits the gate's environment, and a call whose audit record cannot be written is denied.
@@ -124,6 +124,13 @@ upstream that fails no longer ends the gate.
   against an empty set and recorded with `["tool.response.files"]`. A record written by this
   version can therefore differ from one written before it for the same call. `audit verify` is
   unaffected: it checks the links and not the content.
+- `mitigations/ave-mitigations.json`, the file that `bawbel-gate harden` reads and that the wheel
+  packages (#369), now validates against its schema, `schemas/bawbel-ave-mitigations-v1.json`
+  (#376, #377). It lacked the top-level `generated_against_ave_schema` and, in each of its two
+  entries (`AVE-2026-00041` and `AVE-2026-00042`), `derives_from`. The schema requires both, so the
+  file failed it with 5 errors, and no test checked it. `generated_against_ave_schema` is `1.3.0`,
+  the AVE schema version that DESIGN.md section 9 names. `harden` prints the same output as before
+  for both IDs. Tests now validate the file in the repository and the copy inside the built wheel.
 
 ## [0.2.0rc1] - 2026-12-17
 
