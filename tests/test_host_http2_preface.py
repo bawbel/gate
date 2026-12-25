@@ -160,6 +160,24 @@ class TestAHostThatSpeaksHttp2GetsOneLineAndStatusOne:
             _feed(tmp_path, [(PREFACE + SETTINGS, 0)], decoding=decoding, extra=("--learn",))
         )
 
+    @pytest.mark.parametrize("extra, banner", [
+        ((), "bawbel-gate: enforcement mode active"),
+        (("--learn",),
+         "bawbel-gate: learning mode active: enforcing NOTHING, recording everything"),
+    ])
+    def test_the_refusal_is_the_last_of_three_stderr_lines(
+        self, tmp_path, decoding, extra, banner,
+    ):
+        """The refusal is written after the servers are stopped and the session has ended, so the
+        line that names the mode and the `session end` line come before it (DESIGN.md 3.3)."""
+        result = _feed(tmp_path, [(PREFACE + SETTINGS, 0)], decoding=decoding, extra=extra)
+
+        lines = result.stderr.splitlines()
+        assert len(lines) == 3, result.stderr
+        assert lines[0] == banner
+        assert lines[1].startswith("bawbel-gate: session end -- chain head sha256:")
+        assert lines[2] == LINE
+
 
 @pytest.mark.parametrize("decoding", DECODING)
 class TestALineThatIsNotTheFirstLineIsNotThePreface:
