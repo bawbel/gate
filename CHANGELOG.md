@@ -16,9 +16,10 @@ itemized here; this file picks up from that baseline.
 - A host that speaks HTTP/2 on the gate's standard input, and a server that answers `initialize`
   with `-32022`, now get a message (#378, DESIGN.md 3.3). If the first line that is not blank on
   standard input is `PRI * HTTP/2.0`, the first line of the HTTP/2 connection preface, `serve`
-  writes one stderr line that says the client needs MCP over HTTP/2, which this version does not
-  support, writes nothing to stdout, and exits with status 1. The line is checked as bytes, before
-  it is decoded, so the `SETTINGS` frame that follows the preface does not hide it where standard
+  writes nothing to stdout and exits with status 1. Its last stderr line says the client needs MCP
+  over HTTP/2, which this version does not support; the line that names the mode and the `session
+  end` line come before it. The first line is checked as bytes, before it is decoded, so the
+  `SETTINGS` frame that follows the preface does not hide it where standard
   input decodes strictly (for example `en_US.UTF-8`), and only the first line counts. Before, the
   gate printed a `parse_error` warning for each line and waited, or, with a strict standard
   input, ended with a `UnicodeDecodeError` traceback. A server that answers `initialize` with error

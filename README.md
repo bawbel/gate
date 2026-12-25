@@ -637,8 +637,8 @@ request that added this section.
   sandboxed: scan and review a server before you add it to `gate.yaml`, or run it isolated.
 - The gate advertises MCP 2025-06-18 and reads and writes newline-delimited JSON-RPC on standard
   input and output, and no other framing. A client whose first line is the HTTP/2 connection
-  preface (`PRI * HTTP/2.0`) gets one stderr line that says it needs MCP over HTTP/2, and exit
-  status 1. A server that answers `initialize` with `-32022` is suspended with a line that names
+  preface (`PRI * HTTP/2.0`) gets exit status 1, and the last stderr line says it needs MCP over
+  HTTP/2. A server that answers `initialize` with `-32022` is suspended with a line that names
   the versions it lists: the gate does not retry with another version.
 - Do not use `--console` under an MCP client: it writes the console URL line to stdout, the
   JSON-RPC channel.
