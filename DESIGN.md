@@ -259,7 +259,10 @@ so does a host that goes away.
 4. **No restart.** A suspended server stays suspended until the gate is restarted. The gate
    does not start it again.
 5. **Learning mode** follows the same rules. A call to a suspended server is answered with
-   the same error and is not forwarded.
+   the same error and is not forwarded. For a server whose `initialize` was answered with an
+   error that is `-32031` with the reason `drift:suspended`, as in point 3, and the denial is
+   recorded, as in enforcement. The server is sent nothing after its `initialize`: not the
+   call, and not an observation of it either (7.5).
 
 **A lone surrogate.** A string in an upstream message can hold a lone surrogate, written as the
 escape `\ud800`. That is valid JSON, and it is not text: it has no UTF-8 form. The gate relays
