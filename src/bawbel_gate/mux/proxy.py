@@ -622,6 +622,12 @@ def _dispatch_learn(message: dict, ctx: _ProxyContext, recorder: LearnRecorder) 
             # Nothing can be forwarded to a server the gate does not have, so nothing is recorded
             # as decided to forward (DESIGN.md 8.6). It used to raise KeyError and end the gate.
             return _method_not_found(request_id, "tools/call")
+        if ctx.session.is_suspended(server):
+            # Its initialize was answered with an error (DESIGN.md 3.3, points 3 and 5): the same
+            # denial as in enforcement, recorded, and nothing is sent to the server.
+            suspended = Decision(effect=EFFECT_DENY, reason=REASON_DRIFT_SUSPENDED)
+            _record_denial(ctx, server, bare_tool, suspended, args, ctx.manifests.get(server))
+            return suspended.to_jsonrpc_error(request_id)
         recorder.record_call(server, bare_tool, args)
         taint_at_decision = sorted(ctx.session.tainted_by)
         decision = SimpleNamespace(effect=EFFECT_ALLOW, reason="resolved", ave=[])
