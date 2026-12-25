@@ -1,6 +1,7 @@
 # Token exchange (RFC 8693) and MCP authorization: what they give a gate
 
-Research report, 2026-11-25, for [#203](https://github.com/bawbel/gate/issues/203). Report only:
+Research report, 2026-11-25, for [#203](https://github.com/bawbel/gate/issues/203), with one update
+of 2026-12-24 about what an upstream inherits. Report only:
 no code, no design, and no claim that any integration works. Nothing here was tested against an
 identity provider, an MCP server or an agent framework.
 
@@ -164,7 +165,7 @@ beyond those quoted are UNVERIFIED.
 | The manifest schema allows `transport: http` as a declaration. No code opens one. | `schemas/capability-manifest-v1.json` | SOURCED |
 | The gate reads no caller identity. The only `clientInfo` in `src/` is the gate's own name, sent upstream. | `mux/proxy.py` | SOURCED |
 | The gate handles no credential. A JWT-shaped pattern is one entry of the argument secret scan (`_SECRET_PATTERNS`, DESIGN.md 5.3). | `policy/manifest.py` | SOURCED |
-| An upstream inherits the gate's whole environment, because `Popen` is called with no `env` argument. | `mux/transport.py` | SOURCED |
+| On 2026-11-25 an upstream inherited the gate's whole environment, because `Popen` was called with no `env` argument. Since #231 (0.2.0rc2) `spawn_server` requires an `env` argument, and an upstream gets a short baseline plus the names its manifest lists under `environment.allow` (DESIGN.md 3.4). | `mux/transport.py`, `spawn_server`, re-read 2026-12-24 | SOURCED |
 | Records written by a real `serve` session hold no principal, agent, delegation or approver member. `SESSION_START`: `seq`, `ts`, `session`, `event`, `manifest_hashes`, `prev`, `hash`. `CALL_DECIDED`: `seq`, `ts`, `session`, `event`, `server`, `tool`, `effect`, `reason`, `taint`, `args_sha256`, `manifest_sha256`, `ave`, `prev`, `hash`. `SESSION_END`: `seq`, `ts`, `session`, `event`, `prev`, `hash`. | 5 records written by `bawbel-gate serve` 0.1.1, members read with a script | VERIFIED 2026-11-25 |
 
 ## Where a gate could verify a delegated identity, and where it cannot
@@ -185,8 +186,10 @@ is UNVERIFIED.
 
 - **Token passthrough.** The MCP page forbids a server to "accept or transit" tokens not issued for
   it. A gate in front of HTTP upstreams that forwarded the host's token would be doing exactly that.
-  With stdio the gate forwards nothing, but an upstream inherits its environment, so any credential
-  in the gate's environment reaches every upstream.
+  With stdio the gate forwards nothing. On 2026-11-25 an upstream inherited the gate's environment,
+  so any credential in it reached every upstream. Since 0.2.0rc2 a credential reaches only an
+  upstream whose manifest names it under `environment.allow` (DESIGN.md 3.4). The gate itself still
+  holds every credential in its own environment.
 - **Confused deputy.** It applies to a proxy that fronts a third-party API under one static client
   identity. The gate is not an OAuth proxy today. Adding one would need the per-client consent the
   page lists.
