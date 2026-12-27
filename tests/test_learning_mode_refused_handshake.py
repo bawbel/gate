@@ -7,11 +7,11 @@ the same error and is not forwarded. Learning mode forwarded it, recorded it as 
 an observation of it.
 
 Every test starts the stdlib handshake probe server twice: `good`, which completes the handshake,
-and `bad`, which refuses it in one of two ways (an error, or a result that is not an object). The
-host asks for `tools/list` and then calls `bad__echo` and `good__echo`. The first test class runs
-enforcement, which has done the right thing since #27, as the reference. These tests were committed
-failing, before the change: the learning-mode tests of the second and third class fail on
-`develop`.
+and `bad`, which refuses it in one of three ways (an error, the error -32022 of a protocol version
+it does not support, or a result that is not an object). The host asks for `tools/list` and then
+calls `bad__echo` and `good__echo`. The first test class runs enforcement, which has done the
+right thing since #27, as the reference. These tests were committed failing, before the change:
+the learning-mode tests of the second and third class fail on `develop`.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from tests.proxy_harness import run_enforce_session
 FIXTURES = Path(__file__).parent / "fixtures"
 PROBE = FIXTURES / "handshake_probe_server.py"
 MANIFEST = FIXTURES / "handshake_probe.cap.yaml"  # grants `echo: allow`, denies the rest
-REFUSALS = ["reject", "malformed"]
+REFUSALS = ["reject", "malformed", "unsupported"]
 
 
 def _cfg(tmp_path: Path, bad_mode: str) -> GateConfig:
