@@ -181,7 +181,7 @@ Host to gate:
 | `tools/list` | Answered from the merged, filtered list built at `VERIFY` (3.2, 6.2). |
 | `tools/call` | Decision pipeline (6.2), then forward and tag as above. |
 | Any other request: `resources/*`, `prompts/*`, `completion/complete`, `logging/setLevel`, `ping` | JSON-RPC `-32601`. Not forwarded. |
-| Notification (no `id`) | Dropped. Not forwarded, not answered. |
+| Notification (no `id`) | Dropped. Not forwarded, not answered. A `tools/call` with no `id` is also warned about and recorded (below). |
 
 **A host that speaks HTTP/2.** The gate speaks newline-delimited JSON-RPC on its standard
 input and output, and no other framing. If the first line that is not blank is `PRI * HTTP/2.0`,
@@ -200,6 +200,48 @@ server has offered the new revision. The gate never offers it: it answers `serve
 `-32601`, so that client falls back to `initialize`, and the gate does not look for the preface
 after the first line. Learning mode follows the same rule. The gate has started its servers by
 the time it reads the host.
+
+**A host that sends what the gate cannot use.** The gate reads the host as bytes, one line at a
+time. A line ends at a newline and nowhere else, so a lone carriage return does not end it, on
+Windows either. A line is blank when it holds only spaces, tabs and carriage returns; a line of
+any other whitespace (U+00A0, U+0085, vertical tab, form feed, file separator) is a line that is
+not JSON and gets the `parse_error` warning. Every line that is not blank is decoded as UTF-8,
+whatever the locale. Nothing here ends the gate, and nothing here is forwarded.
+
+1. **A line that cannot be read** is dropped, the session goes on, and the gate writes one line
+   to stderr, `bawbel-gate: warning: dropped a line from the host: WHAT`, where WHAT is `it is
+   not text (not valid UTF-8)`, `it is nested too deeply to read` or `it holds a number with too
+   many digits to read`. There is no message, so there is no id to answer. The line repeats
+   nothing the host wrote. A line that is text and is not JSON gets the `parse_error` warning, as
+   before.
+2. **A message that is not a JSON object** (an array, including a batch, a string, a number,
+   `null`, `true`) is dropped with `bawbel-gate: warning: dropped a message from the host: it is
+   not a JSON object`. MCP has no batches.
+3. **A `tools/call` that the gate cannot decide** is answered with the code `-32602`, the
+   message `bawbel-gate: invalid params` and `data.reason` `invalid_params`. It is recorded as a
+   denial (8.6): `CALL_DECIDED`, effect `deny`, reason `invalid_params`, with the server and the
+   tool when the name is text that splits into both and empty strings otherwise, and in
+   `args_sha256` the hash of an empty object, because the arguments were not used. It is not
+   forwarded, adds no taint, and writes nothing to stderr. A call cannot be decided when its
+   `params` are not an object, when its `name` is not a string, when its `arguments` are present
+   and are not an object (`null` included), when a string in the name or in the arguments, as a
+   value or as a key, is not text (a lone surrogate, written as `\ud800`), or, in enforcement,
+   when the arguments are nested too deeply for the argument guard (5.3) to walk. That depth is
+   the interpreter's recursion limit, about 1,000 levels less the depth of the call, and not a
+   number of this document. Where the line cannot be read at all, point 1 applies. Learning mode
+   answers the same way and forwards nothing; it does not walk the arguments, so their depth is
+   not a reason there.
+4. **A `tools/call` with no id** (the id is absent or `null`) cannot be answered, whatever its
+   params. It is dropped and not forwarded, the gate writes one line to stderr, `bawbel-gate:
+   warning: dropped a message from the host: a tools/call has no id`, and the call is recorded as
+   in point 3: the gate recognised a call and did not decide to forward it. Learning mode does
+   the same. A message with no id and any other method is dropped without a word, as before.
+5. **What is answered as before.** A call with no `name`, an empty name, a name that is not
+   namespaced or a name of a server the gate does not have; a method that is not a string, or
+   that does not exist (`-32601`); an `initialize` or a `tools/list` with `params` that are not an
+   object (the params are not read).
+6. **UTF-8.** The gate writes UTF-8 to the host, and starts every server with UTF-8 on its
+   pipes, whatever the locale or the code page of the process. MCP requires UTF-8 on the pipes.
 
 Gate to upstream: during `VERIFY`, for each server in turn, `initialize`, then
 `notifications/initialized`, then `tools/list`. After `VERIFY`, `tools/call` for calls
