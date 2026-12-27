@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from bawbel_gate.learn.synthesize import _pick_effect, synthesize_manifests
+from bawbel_gate.learn.synthesize import _classify, synthesize_manifests
 
 CLI = [sys.executable, "-c", "from bawbel_gate.cli import main; main()"]
 DESIGN = Path(__file__).resolve().parents[1] / "DESIGN.md"
@@ -103,7 +103,7 @@ class TestAToolThatChangesSomethingOrIsNotKnownGetsApprove:
 
     @pytest.mark.parametrize("name", ["", 5, None, ["get"], {"get": 1}, True])
     def test_a_name_that_is_empty_or_not_text(self, name):
-        assert _pick_effect("srv", name) == "approve"
+        assert _classify(name)[0] == "approve"
 
 
 class TestAToolWithAReadNameKeepsAllow:

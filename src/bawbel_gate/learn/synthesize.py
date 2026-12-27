@@ -152,10 +152,6 @@ def _build_manifest(
     }
 
 
-def _pick_effect(server: str, tool: object) -> str:
-    return _classify(tool)[0]
-
-
 def _classify(tool: object) -> tuple[str, str]:
     """The effect for a tool name and, for approve, the reason, built from fixed words only.
 
