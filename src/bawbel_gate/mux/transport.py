@@ -69,38 +69,70 @@ def read_messages(stream: Iterable[str]) -> Iterator[JsonRpcMessage]:
             yield message
 
 
-def read_host_messages(stream: IO[str]) -> Iterator[JsonRpcMessage]:
-    """read_messages for the host. Raises HostSpeaksHttp2 if its first line is the HTTP/2 preface.
+# What the gate says when it drops a line from the host (DESIGN.md 3.3, "A host that sends what the
+# gate cannot use"). None of them repeats a byte of the line.
+HOST_LINE_DROPPED = {
+    TOO_DEEP: "dropped a line from the host: it is nested too deeply to read",
+    TOO_MANY_DIGITS: "dropped a line from the host: it holds a number with too many digits to read",
+    "not_text": "dropped a line from the host: it is not text (not valid UTF-8)",
+}
+HOST_NOT_AN_OBJECT = "dropped a message from the host: it is not a JSON object"
+HOST_CALL_WITHOUT_ID = "dropped a message from the host: a tools/call has no id"
+_BLANK = b" \t\r\n"  # JSON's own whitespace
 
-    The first line that is not blank is read as bytes when the stream has a binary layer, because a
-    client that speaks HTTP/2 sends a SETTINGS frame with the preface, and where the stream decodes
-    strictly the bytes of that frame stop it before it can give the first line as text. Every later
-    line is read as text, as before. DESIGN.md 3.3, "A host that speaks HTTP/2".
+
+def _host_lines(stream: IO[str]) -> Iterator[bytes]:
+    """The lines of the host as bytes, split at a newline and nowhere else.
+
+    A stream with a binary layer is read from it, so the locale's codec and the platform's
+    translation of line ends do not apply. A stream without one (a StringIO in a test) is encoded.
     """
     binary = getattr(stream, "buffer", None)
-    lines: Iterator[str] = iter(stream)
     if binary is not None:
-        raw = binary.readline()
-        while raw and not raw.strip():
-            raw = binary.readline()
-        if not raw:
-            return
-        if raw.strip() == HTTP2_PREFACE_LINE.encode("ascii"):
+        yield from iter(binary.readline, b"")
+        return
+    for text in stream:
+        yield text.encode("utf-8", "surrogatepass")
+
+
+def read_host_messages(stream: IO[str]) -> Iterator[JsonRpcMessage]:
+    """The messages of the host. Raises HostSpeaksHttp2 if its first line is the HTTP/2 preface.
+
+    Each line is decoded as UTF-8 whatever the locale. A line that cannot be read, and a message
+    that is not a JSON object, is dropped with one warning that says why (DESIGN.md 3.3). A line is
+    blank when it holds only space, tab and carriage return.
+    """
+    first = True
+    for raw in _host_lines(stream):
+        line = raw.strip(_BLANK)
+        if not line:
+            continue
+        if first and line == HTTP2_PREFACE_LINE.encode("ascii"):
             raise HostSpeaksHttp2
-        first = raw.decode(
-            getattr(stream, "encoding", None) or "utf-8",
-            getattr(stream, "errors", None) or "strict",
-        ).strip()
-    else:
-        first = next((line.strip() for line in lines if line.strip()), "")
-        if not first:
-            return
-        if first == HTTP2_PREFACE_LINE:
-            raise HostSpeaksHttp2
-    message = _parse(first)
-    if message is not _SKIP:
+        first = False
+        try:
+            text = line.decode("utf-8")
+        except UnicodeDecodeError:
+            warn(HOST_LINE_DROPPED["not_text"])
+            continue
+        try:
+            message = _parse(text)
+        except UnreadableMessage as exc:
+            warn(HOST_LINE_DROPPED[exc.reason])
+            continue
+        if message is _SKIP:
+            continue
+        if not isinstance(message, dict):
+            warn(HOST_NOT_AN_OBJECT)
+            continue
         yield message
-    yield from read_messages(lines)
+
+
+def use_utf8(stream: IO[str]) -> None:
+    """Make a text stream write UTF-8. MCP requires it; the codec of the process may not be."""
+    reconfigure = getattr(stream, "reconfigure", None)
+    if reconfigure is not None:
+        reconfigure(encoding="utf-8")
 
 
 def write_message(stream: IO[str], message: JsonRpcMessage) -> None:
@@ -148,6 +180,7 @@ def spawn_server(command: str, args: list[str], env: dict[str, str]) -> subproce
         stdout=subprocess.PIPE,
         stderr=sys.stderr,
         text=True,
+        encoding="utf-8",  # MCP requires UTF-8; the codec of this process may not be
         bufsize=1,
     )
 

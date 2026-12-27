@@ -52,6 +52,7 @@ def serve(
 ) -> None:
     """Start the gate proxy (or in learning mode, a transparent recorder)."""
     from bawbel_gate.mux.config import load_config, ConfigError
+    from bawbel_gate.mux.transport import use_utf8
     if keep_values and not learn_mode:
         click.echo("bawbel-gate: --keep-argument-values needs --learn", err=True)
         sys.exit(2)
@@ -62,6 +63,7 @@ def serve(
         sys.exit(1)
 
     console_state = _start_console_server(console_addr, cfg) if console_addr is not None else None
+    use_utf8(sys.stdout)  # MCP requires UTF-8; the codec of the process may not be (DESIGN.md 3.3)
 
     # stdout is the JSON-RPC channel of an MCP stdio server. The banner goes to stderr.
     if learn_mode:
