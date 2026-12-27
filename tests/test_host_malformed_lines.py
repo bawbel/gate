@@ -435,17 +435,6 @@ class TestWhatIsAnsweredTodayIsStillAnswered:
         _survived(result)
         assert result.warnings() == []
 
-    def test_text_that_is_not_ascii_is_read_and_written_as_utf8(self, tmp_path, learn):
-        text = "caf\u00e9 \u4e2d"
-        line = _call(3, json.dumps({"text": text}, ensure_ascii=False))
-
-        result = _serve(tmp_path, [line], learn=learn)
-
-        assert result.returncode == 0, result.stderr[-600:]
-        assert result.answer(3)["result"]["content"][0]["text"] == text
-        assert result.forwarded[0] == {"name": "echo", "arguments": {"text": text}}
-
-
 # --------------------------------------------------------------------------------------------
 # Lines end at a newline and nowhere else, and "blank" means space, tab and carriage return
 # --------------------------------------------------------------------------------------------
@@ -496,6 +485,20 @@ CAFE_CALL = _call(4, json.dumps({"text": CAFE}, ensure_ascii=False))
 
 
 class TestTheGateSpeaksUtf8WhateverTheLocale:
+    @pytest.mark.parametrize("learn", MODES)
+    def test_text_that_is_not_ascii_goes_through_the_gate_as_utf8(self, tmp_path, learn):
+        """A letter with an accent and a character that has no Latin-1 or Windows code page form.
+        The server is the UTF-8 one: the probe server of the other tests reads its pipes in the
+        code page of the process, which is not UTF-8 on Windows."""
+        text = "caf\u00e9 \u4e2d"
+        line = _call(3, json.dumps({"text": text}, ensure_ascii=False))
+
+        result = _serve(tmp_path, [line], learn=learn, server="utf8")
+
+        assert result.returncode == 0, result.stderr[-600:]
+        assert result.answer(3)["result"]["content"][0]["text"] == text
+        assert result.forwarded[0] == {"name": "echo", "arguments": {"text": text}}
+
     def test_utf8_bytes_from_the_host_are_read_as_utf8_when_the_standard_input_is_latin_1(
         self, tmp_path,
     ):
