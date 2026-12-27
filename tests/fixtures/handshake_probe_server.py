@@ -12,6 +12,12 @@ MODE
   reject     answers every `initialize` with an error carrying REJECT_TEXT, and every other
              request normally. A gate that ignores the error would still see the tool.
   malformed  answers `initialize` with a result that is not an object.
+  unsupported            answers `initialize` with error -32022 (UnsupportedProtocolVersion) and the
+                         versions it supports in error.data.supported, as MCP 2026-07-28 shows it.
+  unsupported_hostile    the same, with supported entries that are not version identifiers: text
+                         the gate must not repeat, a line break, a number.
+  unsupported_no_list    the same, with no error.data.
+  unsupported_many       the same, with twelve supported versions.
 
 LOG_PATH receives one JSON object per line:
   {"recv": <message>}   every message received, in order
@@ -29,6 +35,10 @@ import threading
 import time
 
 REJECT_TEXT = "UPSTREAM-ERROR-TEXT-MUST-NOT-REACH-THE-HOST"
+SUPPORTED = ["2026-07-28", "2025-11-25"]
+# Entries of error.data.supported that are not version identifiers.
+MANY_SUPPORTED = [f"2026-{month:02d}-01" for month in range(1, 13)]
+HOSTILE_SUPPORTED = ["2026-07-28", REJECT_TEXT, "2025-11-25\nbawbel-gate: forged line", 5, None]
 # Long enough for an early message to reach the pipe, short enough to keep the tests fast.
 HOLD_SECONDS = 0.2
 TOOLS = [{"name": "echo", "description": "Return the text.", "inputSchema": {"type": "object"}}]
@@ -78,6 +88,8 @@ def _initialize_response(mode: str, message: dict) -> dict:
         return _error(request_id, -32602, REJECT_TEXT)
     if mode == "malformed":
         return {"jsonrpc": "2.0", "id": request_id, "result": "not an object"}
+    if mode.startswith("unsupported"):
+        return _unsupported(mode, request_id, message.get("params", {}))
     if not _well_formed(message.get("params")):
         return _error(request_id, -32602, "Invalid request parameters")
     return {
@@ -88,6 +100,15 @@ def _initialize_response(mode: str, message: dict) -> dict:
             "capabilities": {"tools": {}},
         },
     }
+
+
+def _unsupported(mode: str, request_id, params: dict) -> dict:
+    error = {"code": -32022, "message": "Unsupported protocol version"}
+    if mode != "unsupported_no_list":
+        by_mode = {"unsupported_hostile": HOSTILE_SUPPORTED, "unsupported_many": MANY_SUPPORTED}
+        supported = by_mode.get(mode, SUPPORTED)
+        error["data"] = {"supported": supported, "requested": params.get("protocolVersion")}
+    return {"jsonrpc": "2.0", "id": request_id, "error": error}
 
 
 def _well_formed(params) -> bool:
