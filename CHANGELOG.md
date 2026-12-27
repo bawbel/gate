@@ -28,6 +28,22 @@ itemized here; this file picks up from that baseline.
   wrote), and without the `environment.allow` line. Before, the line said only `initialize
   failed`, and for a manifest with no `environment` member the environment line followed, which was
   not the cause. The gate does not retry with another version.
+- `learn synthesize` now writes `allow` only for a tool whose name has a read word (`get`, `list`,
+  `read`, `search`, `find`, `fetch`, `view`, `show`, `describe` or `count`) as a whole part and no
+  word for a change, and `approve` for every other tool (#393, DESIGN.md 7.5). Each `approve` grant
+  has a comment above it that says why. Before, a tool got `approve` only when its name held one of
+  twelve words (`create`, `delete` and ten more) anywhere inside it, so `run_command`,
+  `execute_sql`, `drop_table`, `remove_user`, `transfer_funds`, `revoke_access`, `deploy_release`
+  and every name the rule did not know were drafted as `allow`. A name is split on `_`, `-` and
+  `.`, on a change from lower to upper case, on the end of a run of capitals and between letters
+  and digits, and a part matches a word only as a whole: `get_and_delete` and `getAndDelete` are
+  `approve`, `list_commits` is now `allow` (it was `approve`), and a name with a character other
+  than an ASCII letter, a digit, `_`, `-` and `.` is `approve`. The banner of the draft states the
+  rule, and the summary line that the command prints is now `(N allow, M approve, wildcard deny)`.
+  Check the drafts you already use: this change does not touch a draft that was written before
+  it, and an `allow` in such a draft may be for a tool that changes things. Read each `allow`
+  grant, or run `learn synthesize` again into a new directory and compare the two. The rule reads
+  a name and nothing else, so a tool with a read name can still change things.
 
 ## [0.2.0rc2] - 2026-12-26
 

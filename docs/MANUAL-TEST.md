@@ -1174,7 +1174,7 @@ bawbel-gate lint learn-out >/dev/null; echo "lint of the draft manifests: exit $
 4 result ok: delete_repo
   get_issue                                 calls=1  last=2026-11-22T00:17:44.631434+00:00
   delete_repo                               calls=1  last=2026-11-22T00:17:44.631791+00:00
-wrote learn-out/github.cap.yaml  (2 allow grants, wildcard deny)
+wrote learn-out/github.cap.yaml  (1 allow, 1 approve, wildcard deny)
 lint of the draft manifests: exit 0
 ```
 
