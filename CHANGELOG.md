@@ -13,6 +13,24 @@ itemized here; this file picks up from that baseline.
 
 ### Changed
 
+- **Behaviour change:** a line from the host that the gate cannot use no longer ends `serve`
+  (#389, DESIGN.md 3.3). A line that is not UTF-8, that is nested too deeply to read or that holds
+  a number with too many digits is dropped with one stderr line that says which, and so is a
+  message that is not a JSON object (an array, a batch, a string, a number, `null`, `true`). A
+  `tools/call` whose `params` are not an object, whose `name` is not a string, whose `arguments`
+  are present and not an object, that holds a string that is not text (a lone surrogate) or, in
+  enforcement, whose arguments are nested too deeply for the argument guard to walk, is answered
+  with `-32602` and the reason `invalid_params`, recorded as a denial and not forwarded; learning
+  mode answers the same way. Each of these ended `serve` with a traceback, and every server with it.
+  A `tools/call` with no `id` cannot be answered: it is dropped with one stderr line and recorded as
+  the same denial, in both modes. It used to be dropped without a word and without a record.
+  `arguments` that are `null`, a list, a string, a number or `true` used to be forwarded to the
+  server as they were when the manifest had no condition on them. The gate now reads the host as
+  bytes, splits lines at a newline and nowhere else, so a lone carriage return does not end a line
+  on any platform, and decodes each line as UTF-8; a line of only U+00A0, U+0085, a vertical tab, a
+  form feed or a file separator is a line that is not JSON and gets a `parse_error` warning, where
+  it was skipped without a word. Standard output and the pipes to a server are UTF-8 whatever the
+  locale or the code page of the process.
 - A host that speaks HTTP/2 on the gate's standard input, and a server that answers `initialize`
   with `-32022`, now get a message (#378, DESIGN.md 3.3). If the first line that is not blank on
   standard input is `PRI * HTTP/2.0`, the first line of the HTTP/2 connection preface, `serve`
