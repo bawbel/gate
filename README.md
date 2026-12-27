@@ -697,6 +697,7 @@ The reasons the code sets in `data.reason` on a deny. Each deny carries exactly 
 | `drift:suspended` | The server is suspended after tool-schema drift, or the `{server}` prefix names no configured server |
 | `upstream_unavailable` | The server is suspended because it failed: its command was not found, it exited, it closed a pipe, it wrote output that is not text, or it wrote a message too deeply nested or with a number too long to read. The call that was in flight when it failed gets this reason with a message that says the call may have reached the server |
 | `audit_unavailable` | The gate could not write the audit record of a call it would have forwarded, so it did not forward it. Learning mode does the same. After a failed write that could not be removed, every such call gets it until the gate is restarted |
+| `invalid_params` | A `tools/call` the gate cannot decide: its `params` are not an object, its `name` is not a string, its `arguments` are present and not an object, a string in the name or the arguments is not text (a lone surrogate), or, in enforcement, the arguments are nested too deeply for the argument guard to walk. The host gets the code `-32602`, not `-32031`. Nothing is forwarded, and the denial is recorded. Learning mode answers the same way. A `tools/call` with no `id` cannot be answered: it is dropped with a stderr warning and recorded with this reason |
 
 If the audit record of a call that the gate denies cannot be written, the denial keeps its own
 reason, nothing is forwarded, and the gate writes one line to stderr. That denial is not
@@ -705,7 +706,9 @@ recorded.
 `trifecta_third_leg` is the reason on an `approve` decision, not on a deny. If that
 approval is denied or times out, the deny carries `approval_denied` or
 `approval_timeout`. A request line that is not valid JSON is dropped with a stderr
-warning naming `parse_error`; no deny is sent.
+warning naming `parse_error`; no deny is sent. So is a line that is not UTF-8, is nested too
+deeply to read or holds a number with too many digits, and a message that is not a JSON object:
+each is dropped with a stderr warning that says which, and the session goes on.
 
 ## Alertable events
 

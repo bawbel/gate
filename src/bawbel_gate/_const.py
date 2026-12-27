@@ -54,6 +54,7 @@ TRIFECTA_LEGS: tuple[str, ...] = (
 # --- JSON-RPC error codes (see DESIGN.md 6.2) ---
 JSONRPC_DENY_CODE = -32031
 JSONRPC_METHOD_NOT_FOUND = -32601  # JSON-RPC 2.0 section 5.1; see DESIGN.md 3.3
+JSONRPC_INVALID_PARAMS = -32602  # JSON-RPC 2.0 section 5.1; DESIGN.md 3.3
 JSONRPC_UNSUPPORTED_PROTOCOL_VERSION = -32022  # MCP 2026-07-28, basic/versioning; DESIGN.md 3.3
 
 # --- MCP handshake (see DESIGN.md 3.3) ---
@@ -75,6 +76,7 @@ REASON_APPROVAL_DENIED = "approval_denied"
 REASON_DRIFT_SUSPENDED = "drift:suspended"
 REASON_PARSE_ERROR = "parse_error"
 REASON_AUDIT_UNAVAILABLE = "audit_unavailable"
+REASON_INVALID_PARAMS = "invalid_params"  # DESIGN.md 3.3, a call the gate cannot decide
 REASON_UPSTREAM_UNAVAILABLE = "upstream_unavailable"  # DESIGN.md 3.3, "An upstream that fails"
 
 # --- AVE record identifiers ---

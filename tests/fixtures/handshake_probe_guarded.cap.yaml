@@ -1,0 +1,32 @@
+schema: bawbel/capability-manifest/v1
+subject:
+  kind: mcp-server
+  name: probe
+  transport: stdio
+
+provenance_class: tool.response.probe
+instruction_authority: none
+
+trifecta:
+  private_data: false
+  untrusted_content: false
+  external_comms: false
+
+grants:
+  tools:
+    # echo is allowed when the call has a `text` argument. The condition and the guard both read
+    # the arguments, so a call whose arguments are not what they should be reaches code that has
+    # to cope with it (tests/test_host_malformed_lines.py).
+    - name: echo
+      effect: allow
+      conditions:
+        args.text: {pattern: "*"}
+    - name: "*"
+      effect: deny
+  argument_guards:
+    - applies_to: "*"
+      outbound_secret_scan: true
+      max_outbound_bytes: 4096
+
+environment:
+  allow: []

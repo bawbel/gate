@@ -19,6 +19,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import itertools
+import json
 import re
 import subprocess  # nosec B404 # noqa: S404 -- only .wait()/.terminate(), spawn is transport.py
 import sys
@@ -28,7 +29,7 @@ from datetime import datetime, timezone
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
 from types import SimpleNamespace
-from typing import IO, Callable
+from typing import IO, Any, Callable
 
 from bawbel_gate._const import (
     ALERT_DRIFT_DETECTED,
@@ -40,12 +41,14 @@ from bawbel_gate._const import (
     EVENT_DRIFT_DETECTED,
     EVENT_SESSION_END,
     EVENT_SESSION_START,
+    JSONRPC_INVALID_PARAMS,
     JSONRPC_METHOD_NOT_FOUND,
     JSONRPC_UNSUPPORTED_PROTOCOL_VERSION,
     MCP_PEER_NAME,
     MCP_META_PROTOCOL_VERSION, MCP_PROTOCOL_VERSION, MCP_STATELESS_PROTOCOL_VERSION,
     REASON_AUDIT_UNAVAILABLE,
     REASON_DRIFT_SUSPENDED,
+    REASON_INVALID_PARAMS,
     REASON_NO_GRANT,
     REASON_UPSTREAM_UNAVAILABLE,
     TRIFECTA_PRIVATE_DATA,
@@ -61,8 +64,8 @@ from bawbel_gate.mux.namespace import from_namespaced, to_namespaced
 from bawbel_gate.mux.session import SessionState
 from bawbel_gate.mux.environment import build_upstream_env, names_passed
 from bawbel_gate.mux.transport import (
-    TOO_DEEP, UnreadableMessage, read_host_messages, read_messages, spawn_server, warn,
-    write_message,
+    HOST_CALL_WITHOUT_ID, TOO_DEEP, UnreadableMessage, deny_response, read_host_messages,
+    read_messages, spawn_server, warn, write_message,
 )
 from bawbel_gate.ops.otel import emit_alert_event, record_decision_span
 from bawbel_gate.policy.approval import request_approval
@@ -525,7 +528,8 @@ def _dispatch_enforce(
     request_id = message.get("id")
     method = message.get("method")
     if request_id is None:
-        return None  # notification, no response
+        _drop_message_without_id(message, ctx)
+        return None  # no response: there is no id to answer
     if method == "initialize":
         return _initialize_result(request_id)
     if method == "tools/list":
@@ -542,6 +546,8 @@ def _handle_tools_call(
     request_id, params: dict, ctx: _ProxyContext,
     timeout_s: int, approval_input_fn: Callable[[], str] | None,
 ) -> dict:
+    if not _call_is_usable(params):
+        return _refuse_invalid_params(request_id, params, ctx)
     namespaced = params.get("name", "")
     args = params.get("arguments", {})
 
@@ -568,7 +574,12 @@ def _handle_tools_call(
     # The taint the decision is made against. _forward_and_tag adds this call's own provenance
     # class to the session, so the record and the span must not read the session after it.
     taint_at_decision = sorted(ctx.session.tainted_by)
-    decision = resolve(bare_tool, args, manifest, ctx.session)
+    try:
+        decision = resolve(bare_tool, args, manifest, ctx.session)
+    except RecursionError:
+        # Arguments nested too deeply for the argument guard to walk (DESIGN.md 3.3): the call
+        # cannot be decided, so it is refused, not forwarded.
+        return _refuse_invalid_params(request_id, params, ctx)
     final_effect, final_reason, executed = decision.effect, decision.reason, False
 
     if decision.effect == EFFECT_APPROVE:
@@ -654,6 +665,7 @@ def _dispatch_learn(message: dict, ctx: _ProxyContext, recorder: LearnRecorder) 
     request_id = message.get("id")
     method = message.get("method")
     if request_id is None:
+        _drop_message_without_id(message, ctx)
         return None
     if method == "initialize":
         return _initialize_result(request_id)
@@ -661,6 +673,8 @@ def _dispatch_learn(message: dict, ctx: _ProxyContext, recorder: LearnRecorder) 
         return {"jsonrpc": "2.0", "id": request_id, "result": {"tools": ctx.merged_tools}}
     if method == "tools/call":
         params = message.get("params", {})
+        if not _call_is_usable(params):
+            return _refuse_invalid_params(request_id, params, ctx)
         namespaced = params.get("name", "")
         args = params.get("arguments", {})
         try:
@@ -733,6 +747,63 @@ def _initialize_result(request_id) -> dict:
             "capabilities": {"tools": {}},
         },
     }
+
+
+def _is_text(value: Any) -> bool:
+    """False for a value that cannot be written as UTF-8 JSON: a lone surrogate in a string or in
+    a name, or nesting that the encoder cannot walk."""
+    try:
+        json.dumps(value, ensure_ascii=False).encode("utf-8")
+    except (UnicodeEncodeError, RecursionError, ValueError):
+        return False
+    return True
+
+
+def _call_is_usable(params: Any) -> bool:
+    """Whether a tools/call has what the gate needs to decide it (DESIGN.md 3.3): params that are an
+    object, a name that is text, arguments that are an object of text. A name or arguments that are
+    missing are not wrong here: a missing name is a call that no grant covers."""
+    if not isinstance(params, dict):
+        return False
+    name, arguments = params.get("name", ""), params.get("arguments", {})
+    return (
+        isinstance(name, str) and isinstance(arguments, dict)
+        and _is_text(name) and _is_text(arguments)
+    )
+
+
+def _record_undecidable_call(params: Any, ctx: _ProxyContext) -> None:
+    """Record a tools/call the gate cannot decide as a denial: reason invalid_params.
+
+    The record names the server and the tool when the name is text the gate can split, and carries
+    the hash of no arguments: they were not used.
+    """
+    server = tool = ""
+    name = params.get("name") if isinstance(params, dict) else None
+    if isinstance(name, str) and _is_text(name):
+        with contextlib.suppress(ValueError):
+            server, tool = from_namespaced(name)
+    _record_denial(
+        ctx, server, tool, Decision(effect=EFFECT_DENY, reason=REASON_INVALID_PARAMS), {},
+        ctx.manifests.get(server),
+    )
+
+
+def _refuse_invalid_params(request_id, params: Any, ctx: _ProxyContext) -> dict:
+    """Answer a tools/call that cannot be decided with -32602, record it, forward nothing."""
+    _record_undecidable_call(params, ctx)
+    return deny_response(
+        request_id, JSONRPC_INVALID_PARAMS, "bawbel-gate: invalid params",
+        {"reason": REASON_INVALID_PARAMS},
+    )
+
+
+def _drop_message_without_id(message: dict, ctx: _ProxyContext) -> None:
+    """A message with no id cannot be answered. A tools/call among them is a call the gate
+    recognised and did not forward: one warning and one denial (DESIGN.md 3.3)."""
+    if message.get("method") == "tools/call":
+        warn(HOST_CALL_WITHOUT_ID)
+        _record_undecidable_call(message.get("params"), ctx)
 
 
 def _method_not_found(request_id, method: str) -> dict:
