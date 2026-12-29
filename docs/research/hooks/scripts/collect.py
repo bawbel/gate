@@ -6,10 +6,12 @@ Paths of this machine, the user name and real ids are replaced before anything i
 Research fixture.
 """
 
+import getpass
 import json
 import re
 import statistics
 import sys
+import tempfile
 from pathlib import Path
 
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -43,7 +45,9 @@ class Redactor:
 
 
 def leftovers(text):
-    return [w for w in ("/home/", "/tmp/", "claude-1000", "scratchpad") if w in text]
+    """Names of this machine still in the text: the home folder, the temp folder, the user."""
+    names = (str(Path.home()), tempfile.gettempdir() + "/", getpass.getuser())
+    return [name for name in names if name and name in text]
 
 
 def rows(path):
