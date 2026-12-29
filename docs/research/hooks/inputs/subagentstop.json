@@ -1,0 +1,30 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "<HOME>/.claude/projects/<PROJECT_SLUG>/00000000-0000-4000-8000-000000000001.jsonl",
+  "cwd": "<PROJECT_DIR>",
+  "prompt_id": "00000000-0000-4000-8000-000000000002",
+  "permission_mode": "default",
+  "agent_id": "agentEXAMPLE01",
+  "agent_type": "general-purpose",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "SubagentStop",
+  "stop_hook_active": false,
+  "agent_transcript_path": "<HOME>/.claude/projects/<PROJECT_SLUG>/00000000-0000-4000-8000-000000000001/subagents/agentEXAMPLE02.jsonl",
+  "last_assistant_message": "finished",
+  "background_tasks": [
+    {
+      "id": "agentEXAMPLE01",
+      "type": "subagent",
+      "status": "running",
+      "description": "Create marker via Bash",
+      "agent_type": "general-purpose"
+    }
+  ],
+  "session_crons": []
+}
