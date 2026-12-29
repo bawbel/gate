@@ -162,3 +162,21 @@ class TestALogThatEndsInAnIncompleteLine:
         assert audit.read_bytes() == before  # the file is not changed, not even to repair it
         assert [a["text"] for a in gate.forwarded()] == ["one-3"]
         gate.end()
+
+    def test_the_gate_goes_on_once_the_incomplete_bytes_are_cut_off(self, tmp_path):
+        """What a person does with the repair #374 proposes: cut the bytes that are no record."""
+        audit = tmp_path / "audit.jsonl"
+        gate = _Gate(tmp_path, "one", audit)
+        gate.start()
+        assert gate.call(3) == "result"
+        complete = audit.read_bytes()
+        audit.write_bytes(complete + HALF_A_RECORD)
+        _assert_denied_as_unavailable(_call_answer(gate, 4))
+
+        audit.write_bytes(complete)
+
+        assert gate.call(5) == "result"  # the next call reads the log again: no restart
+        gate.end()
+        _assert_verifies(audit)
+        _assert_log_holds_every_forwarded_call(audit, [gate])
+        assert [a["text"] for a in gate.forwarded()] == ["one-3", "one-5"]
