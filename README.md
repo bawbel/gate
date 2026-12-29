@@ -344,7 +344,7 @@ What a draft contains, and what to review:
 
 | Draft content | Review |
 |---|---|
-| `allow` for each observed tool, `approve` for tool names that look like writes | Remove grants the agent should not have |
+| `allow` for a tool whose name has a read word (`get`, `list`, `read`, `search`, `find`, `fetch`, `view`, `show`, `describe`, `count`) and no word for a change; `approve` for every other tool, with a comment above the grant that says why (DESIGN.md 7.5) | Check each `allow`: the rule reads the name, and a tool with a read name can still change things. Remove grants the agent should not have |
 | A `pattern` of `EDIT-ME-NO-VALUE-MATCHES` for each string argument, with a comment that names the observed shape | Replace each placeholder with the values the argument may take. Only the placeholder text itself matches it |
 | Wildcard `"*": deny` as the last grant | Keep it |
 | No `environment` member. A draft never has one, and the banner and the notes say so | Copy `environment.allow` from the manifest the draft replaces. Without it the server starts with the baseline only (step 1) |
