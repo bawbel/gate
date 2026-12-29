@@ -1171,6 +1171,149 @@ What the implementation PR tests first, as property tests committed before the c
   the call is denied, and `audit verify` accepts the file;
 - the Hub's counters and the posture tally for a replayed log are the same as before.
 
+**Proposal, not decided: two gates that write one audit file.** Implementation status: proposal.
+Tracked in [#395](https://github.com/bawbel/gate/issues/395). Nothing in this block is in force
+until the maintainer decides. It compares three ways of closing the gap, with what each costs, and
+recommends one.
+
+*The case.* `AuditWriter` reads the chain head from the file once, when the gate starts
+(`from_existing`), keeps `prev` and `seq` in memory, and appends with no look at what is at the end
+of the file. A second `serve` process that names the same `audit_log`, and the `clear` command,
+which also calls `from_existing`, each continue from the head they read, so two records follow the
+same record and `audit verify` fails with `prev mismatch`. Measured on `develop` at `d6aee21` and
+on the commit that released 0.2.0rc2, with the demo config and normal calls only: two gates that
+start together fail at `seq` 1, a second gate that starts after the first has made a call fails at
+`seq` 3, `clear` during a live session fails at `seq` 3, and a second gate that starts after the
+first has ended verifies. Two gates on one `audit_log` is what two MCP client windows do when they
+start the same config. A failing `audit verify` is what tampering looks like, so normal use must
+not produce it. `tests/test_audit_two_gates.py` holds the cases, with real `serve` processes: six of
+its nine tests fail today. `tests/test_audit_lock_fail_closed.py` holds what option A does when the
+lock cannot be taken, and all five of its tests fail today. `tests/test_audit_lock_platform.py`
+holds what the lock does on each platform, and its five tests pass.
+
+*Option A, a lock between processes.* Each append takes an exclusive lock on a side file,
+`<audit_log>.lock` next to the resolved path of the log (mode 0600), reads the last record of the
+log again, writes one record and lets go. The lock is held for that read and that write only. It is
+never held across a call to an upstream or across an approval, because the record of a call is
+written before the call is forwarded. The lock is `fcntl.flock` on Linux and macOS and
+`msvcrt.locking` on Windows, both in the standard library. It is on a side file because
+`msvcrt.locking` is mandatory on Windows: a locked byte of the log could not be read by the
+console, `audit tail` or `audit verify`. The log stays one file with one chain, and `seq` runs
+across sessions, as #237 proposes.
+
+*Option B, one file for each gate process.* Each `serve` process writes its own file, so no file
+has two writers, and `audit verify` accepts a folder. Each file is a chain of its own from the
+genesis `prev` with `seq` 1, so a new run does not continue the chain of an earlier one. How the
+files are named and where they go (a folder as `audit_log`, or a name beside it) is a second
+decision that this block does not make.
+
+*Option C, refuse to start.* `serve` takes the same lock at start, holds it until it ends, and a
+second `serve` for the same `audit_log` exits 1 with a message. `clear` cannot run while a gate is
+live. The second window does not work.
+
+| | A: lock | B: a file for each process | C: refuse to start |
+|---|---|---|---|
+| Works on Linux, macOS, Windows with the standard library | CI: Linux yes, Windows yes, macOS yes | yes, no lock | needs the same lock as A, held for the whole run |
+| One file, one chain | yes | no: one chain for each process, and nothing links them | yes |
+| A second window with the same config | works, the records interleave | works | does not start |
+| `clear` while a gate is live | works, takes the lock | works, in a file of its own. Its record names the session `clear` was run for in `session`, and the Hub refused it as a second chain for a session it holds (`rewrite`, measured), so the record needs a new member | refused |
+| A process dies in the middle of a write | the next writer refuses and every gate on that log denies until the file is repaired | only that process's file is damaged | the next start meets the case of #374 |
+| Cost of an append at 100,000 records | 46 us at p50 against 25 us today | none | none |
+| The Hub reader (13.2) | must change: it refused an interleaved log at the first batch (`seq_gap`) | no change: accepted. Its restart rule goes unused | no change |
+| Console, `posture`, `audit tail`, `audit verify` | no change | each reads a folder | no change |
+| Records removed | from the middle: `audit verify` fails. From the end: passes, as today | a whole file removed leaves nothing to fail | as A |
+| A gate from before the change, which takes no lock | can still fork the chain | not a case | can still fork the chain |
+
+*What the proposal has to cover, for each option.*
+
+1. **No record, no forward stays.** Under A a lock that is not free in 2 seconds is
+   `audit_unavailable`: the call is denied like any call whose record cannot be written (points 1
+   to 3), one line goes to stderr, and the denial is not recorded. The gate tries again on the
+   next call. It is not stopped, because the stop in point 4 is for a file that cannot be trusted
+   and a busy lock is not that. The 2 seconds is one named value in `_const.py`; whether it is also
+   a `gate.yaml` setting is for the maintainer. The longest wait I measured, with 8 processes
+   appending in a tight loop and no upstream, was 69 ms. On CI a lock that was not free was
+   reported after 301 ms on Linux (Python 3.12.16), 312 ms on Windows Server 2025 (3.12.10) and
+   304 ms on macOS (Darwin 25.6.0, 3.12.10) when 300 ms was allowed. B and C add no wait to an append.
+2. **A process that dies while it holds the lock.** The lock belongs to the open file, not to the
+   existence of the lock file, so it does not outlive the process and no stale lock is removed. On
+   CI the lock was free 0 ms after the holder was killed on Linux, on Windows and on macOS.
+   A leftover `.lock` file is harmless and stays. If the process died in the middle of its one
+   `write`, the log ends in a line with no newline. The next writer finds that the last byte of the
+   file is not a newline and does not append: it denies with `audit_unavailable`, writes one line
+   to stderr that names the byte offset, and leaves the file as it is. Until the file is repaired,
+   every gate on that log denies the calls it would forward. Measured: the writer refused in 0.1 ms
+   and left the file unchanged, and `audit verify` failed at that line. This is the rule of the
+   proposal for a partial last line at start (#374): never append to a line the gate did not
+   finish, never change the bytes of a damaged file. It applies at each append here, because a gate
+   that is already running can meet the line another gate left. The command that repairs it is
+   that proposal's, not this one's. Under B only the file of the dead process is damaged. Under C
+   the next start refuses, as in #374.
+3. **Removing a partly written record must never remove another gate's record.** Point 4 removes
+   the bytes a failed write added only if the size of the file shows that nothing else was written
+   since the write began. Under A the writer reads that size after it has the lock and the last
+   record, and the rule stays as point 4 states it: the added bytes are removed only if the file is
+   `size_before` plus `k` bytes with `0 < k <= len(line)` and those `k` bytes are the first `k`
+   bytes of its own line. Otherwise the writer stops, as today. It never truncates below
+   `size_before`, which it read under the lock, so a record that another gate wrote before the
+   lock was taken is out of reach, and it never removes a byte it did not write. The lock means no
+   gate of this version can add bytes in between. The size check stays for a process that takes no
+   lock. Under B and C the file has one writer, so the rule does not change.
+4. **`clear`, the console, `posture`, `audit tail` and the Hub reader.** `clear` appends one
+   record. Under A it takes the lock like any append. The console, `posture`, `audit tail` and
+   `audit verify` read one file, as now. The Hub reader changes under A: its rule that a record is
+   the next one of its session when its `seq` is the head's plus one refuses a log in which two
+   sessions interleave, because a session's `seq` has gaps where the other session's records are.
+   Measured with the real ingest code and client loop on 400 records for each of two sessions:
+   interleaved by option A, refused (`seq_gap`, expected 2) before any record was stored; the same
+   sessions one after the other, accepted; one file for each process, accepted. A change to 13.2 is
+   a separate DESIGN.md pull request: place a record by its `prev` (the hash of a record the Hub
+   holds for this gate) and by `seq` equal to that record's `seq` plus one, whatever its session.
+   Under B every reader above reads a folder: `audit verify` checks each file and cannot see a file
+   that is missing, `audit tail` merges by `ts`, the console shows a head for each file, `posture`
+   sums them, and the Hub client reads each file. Under C nothing changes except that `clear` is
+   refused while a gate is live.
+5. **The cost of a call.** Measured on Linux, Python 3.12.3, 8 CPUs, with a log of 100,000 records
+   (550 bytes each, 55.1 MB), for the append only (`us` is microseconds); a call also waits for its upstream. Today:
+   p50 25 us, p99 36 us, max 113 us. Option A with no other writer: p50 46 us, p99 61 us, max
+   300 us. Option A with 2, 4 and 8 processes appending in a tight loop: p99 95 us, 5.7 ms and
+   14.9 ms, and max 21, 38 and 69 ms. B and C: as today. `from_existing` reads the whole file at
+   start, 460 ms at this size, while reading only the last record takes 86 us, so A can drop the
+   full read at start. `audit verify` of the 100,000 records takes 1.27 s in one file and 1.58 s
+   in eight files of 12,500 (B). Windows and macOS were measured for the lock only: 4 processes
+   appended 600 records in 0.3 s on Windows and 0.2 s on macOS, and the chain verified.
+6. **A log that is already broken this way.** The gate never repairs it, rewrites it, reorders it
+   or splits it, at start or at any other time, and `audit verify` keeps failing at the first
+   break. Such a log holds every record as it was written. On the log of two concurrent demo
+   sessions all 10 records recompute from their own `prev`, each session is a chain of its own,
+   and exactly one hash is followed by two records: the log forks, it is not rewritten. What a
+   person should do: stop every gate that writes the file, keep it as it is and keep a copy, and
+   point `audit_log` at a new file for the gates that run next, because a gate resumes from the
+   last line of the file it is given. Read the old file as the record of those sessions and say
+   that it forks. It may be worth having `audit verify` say so when every record's own hash is
+   right and the only fault is a `prev` that names an earlier record. It would still exit 1.
+   That is not part of this block.
+
+*Not covered by this block.* Network file systems (`flock` and `msvcrt.locking` behave differently
+there, and no test ran on one), so the proposal assumes a local file system for the log. A gate from
+before the change takes no lock and can still fork the chain: it needs a line in the release notes.
+Durability (point 4's list) is as before.
+
+*Recommendation: A, with the 13.2 change first.*
+
+1. One file with one chain is what the README, the demo, `posture`, the console and `audit tail`
+   read, and what the `seq` rule of #237 proposes. A changes the writer and the Hub rule. B
+   changes every reader, ends the chain across restarts that 13.2 describes, and leaves a missing
+   file undetectable.
+2. The lock works where it matters: the five platform tests pass on Linux, Windows and macOS,
+   four processes that lock and re-read the last record keep one chain that verifies on each, and
+   a lock does not outlive a killed holder on any of them.
+3. C ends the second window, which is the case in the issue.
+
+What A costs: a Hub rule change that has to be decided first, about 21 us for each append, and a
+rule that one process that dies in the middle of a write stops every gate on that log until a
+person repairs the file. If that last cost is too high, B is the other choice.
+
 Chain head is printed at `SESSION_END` and can be anchored externally (git note,
 Vault KV, or a transparency log later). `bawbel-gate audit verify <file>` replays the
 chain. Argument payloads are hashed and not stored: a record holds `args_sha256` only. A
