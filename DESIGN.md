@@ -1173,8 +1173,9 @@ What the implementation PR tests first, as property tests committed before the c
 
 **Proposal, not decided: two gates that write one audit file.** Implementation status: proposal.
 Tracked in [#395](https://github.com/bawbel/gate/issues/395). Nothing in this block is in force
-until the maintainer decides. It compares three ways of closing the gap, with what each costs, and
-recommends one.
+until the maintainer decides. It compares three ways of closing the gap, with what each costs.
+Option A is the preferred one and the one this block recommends: it works on Linux, macOS and
+Windows with the standard library, as the CI numbers below show. B is the fallback.
 
 *The case.* `AuditWriter` reads the chain head from the file once, when the gate starts
 (`from_existing`), keeps `prev` and `seq` in memory, and appends with no look at what is at the end
@@ -1188,8 +1189,9 @@ first has ended verifies. Two gates on one `audit_log` is what two MCP client wi
 start the same config. A failing `audit verify` is what tampering looks like, so normal use must
 not produce it. `tests/test_audit_two_gates.py` holds the cases, with real `serve` processes: six of
 its nine tests fail today. `tests/test_audit_lock_fail_closed.py` holds what option A does when the
-lock cannot be taken, and all five of its tests fail today. `tests/test_audit_lock_platform.py`
-holds what the lock does on each platform, and its five tests pass.
+lock cannot be taken, and all six of its tests fail today. `tests/test_audit_lock_platform.py`
+holds what the lock does on each platform, what a writer with no lock does next to one that has
+it, and the time of an append, and its ten tests pass.
 
 *Option A, a lock between processes.* Each append takes an exclusive lock on a side file,
 `<audit_log>.lock` next to the resolved path of the log (mode 0600), reads the last record of the
@@ -1218,7 +1220,7 @@ live. The second window does not work.
 | A second window with the same config | works, the records interleave | works | does not start |
 | `clear` while a gate is live | works, takes the lock | works, in a file of its own. Its record names the session `clear` was run for in `session`, and the Hub refused it as a second chain for a session it holds (`rewrite`, measured), so the record needs a new member | refused |
 | A process dies in the middle of a write | the next writer refuses and every gate on that log denies until the file is repaired | only that process's file is damaged | the next start meets the case of #374 |
-| Cost of an append at 100,000 records | 46 us at p50 against 25 us today | none | none |
+| Time added to an append, median | 17 us on Linux, small log or 100 MB; 63 to 94 us on CI runners for macOS and Windows | none | none |
 | The Hub reader (13.2) | must change: it refused an interleaved log at the first batch (`seq_gap`) | no change: accepted. Its restart rule goes unused | no change |
 | Console, `posture`, `audit tail`, `audit verify` | no change | each reads a folder | no change |
 | Records removed | from the middle: `audit verify` fails. From the end: passes, as today | a whole file removed leaves nothing to fail | as A |
@@ -1226,29 +1228,59 @@ live. The second window does not work.
 
 *What the proposal has to cover, for each option.*
 
-1. **No record, no forward stays.** Under A a lock that is not free in 2 seconds is
-   `audit_unavailable`: the call is denied like any call whose record cannot be written (points 1
-   to 3), one line goes to stderr, and the denial is not recorded. The gate tries again on the
-   next call. It is not stopped, because the stop in point 4 is for a file that cannot be trusted
-   and a busy lock is not that. The 2 seconds is one named value in `_const.py`; whether it is also
-   a `gate.yaml` setting is for the maintainer. The longest wait I measured, with 8 processes
-   appending in a tight loop and no upstream, was 69 ms. On CI a lock that was not free was
-   reported after 301 ms on Linux (Python 3.12.16), 312 ms on Windows Server 2025 (3.12.10) and
-   304 ms on macOS (Darwin 25.6.0, 3.12.10) when 300 ms was allowed. B and C add no wait to an append.
-2. **A process that dies while it holds the lock.** The lock belongs to the open file, not to the
-   existence of the lock file, so it does not outlive the process and no stale lock is removed. On
-   CI the lock was free 0 ms after the holder was killed on Linux, on Windows and on macOS.
-   A leftover `.lock` file is harmless and stays. If the process died in the middle of its one
-   `write`, the log ends in a line with no newline. The next writer finds that the last byte of the
-   file is not a newline and does not append: it denies with `audit_unavailable`, writes one line
-   to stderr that names the byte offset, and leaves the file as it is. Until the file is repaired,
-   every gate on that log denies the calls it would forward. Measured: the writer refused in 0.1 ms
-   and left the file unchanged, and `audit verify` failed at that line. This is the rule of the
-   proposal for a partial last line at start (#374): never append to a line the gate did not
-   finish, never change the bytes of a damaged file. It applies at each append here, because a gate
-   that is already running can meet the line another gate left. The command that repairs it is
-   that proposal's, not this one's. Under B only the file of the dead process is damaged. Under C
-   the next start refuses, as in #374.
+1. **No record, no forward stays, and a lock that is not free is `audit_unavailable`.** The gate
+   waits for the lock for at most 2 seconds. It tries again every millisecond and never waits
+   without a limit. If the lock is still not free, the call is not forwarded: it is denied with
+   `audit_unavailable`, like any call whose record cannot be written (points 1 to 3), one line goes
+   to stderr, and the denial is not recorded, because the write is what failed. The gate is not
+   stopped, and the next call tries the lock again: the stop in point 4 is for a file that cannot
+   be trusted, and a busy lock is not that. An error from the lock call, or a lock file that
+   cannot be opened, is handled in the same way, so a place that cannot lock denies every call and
+   does not let one through. `clear` waits the same 2 seconds and, if the lock is not free, exits
+   with an error and writes nothing. The gate handles one host message at a time (`run_enforce`
+   reads a message, dispatches it and reads the next), so while a call waits for the lock that
+   gate answers nothing else, for at most 2 seconds. The 2 seconds is one named value in
+   `_const.py`; whether it is also a `gate.yaml` setting is for the maintainer. The longest wait I
+   measured, with 8 processes appending in a tight loop on a log of 100 MB and no upstream, was
+   68 ms. On CI a lock that was not free was reported after 301 ms on Linux (Python 3.12.16), 312
+   ms on Windows Server 2025 (3.12.10) and 304 ms on macOS (Darwin 25.6.0, 3.12.10) when 300 ms was
+   allowed. B and C add no wait to an append.
+2. **A process that is killed while it holds the lock, or in the middle of a record.** These are
+   two cases.
+
+   *Killed while it holds the lock, before it writes.* The lock belongs to the open file, not to
+   the existence of the lock file, so the operating system lets go of it when the process dies and
+   nobody removes a stale lock. On CI the lock was free 0 ms after the holder was killed on Linux,
+   on Windows and on macOS. A leftover `.lock` file is empty and stays. Nothing is damaged and the
+   next writer goes on.
+
+   *Killed in the middle of its one `write`.* The log ends in a line with no newline. The next
+   writer finds that the last byte of the file is not a newline, which is the first byte its read
+   of the last record looks at. It does not append: it denies with `audit_unavailable`, writes one
+   line to stderr that names the byte offset, and leaves the file as it is. Until the file is
+   repaired every gate on that log denies the calls it would forward. Measured with the prototype:
+   the writer refused in 0.1 ms and left the file unchanged, and `audit verify` failed at that
+   line. `tests/test_audit_lock_fail_closed.py` holds the case with real `serve` processes.
+
+   *How this fits with #374.* That proposal is about a log that ends in a partial line when the
+   gate starts: refuse to start, change no byte, and repair with `audit repair`, which moves the
+   incomplete bytes to a side file. The two share the rule: never append to a line the gate did not
+   finish, and never change the bytes of a damaged file. They differ in when it is tested. With no
+   lock only the start is tested, because #374 assumes that one gate writes the log, and then a line
+   cannot appear under a running gate. With the lock a gate that is already running can meet the line that another
+   gate left, so the same test is made at each append, under the lock. If both are decided, three
+   things follow. At start the gate exits 1 as #374 says, and while it runs the same condition
+   denies the call and does not stop the gate, so the other windows stay up. `audit repair` takes
+   the same lock and exits with an error if it cannot: a gate that is in the middle of a write holds
+   the lock, so under the lock an incomplete line is bytes of a process that is gone, and the repair
+   cannot cut a line a living gate is still writing. And a running gate needs no restart after the
+   repair, because it reads the log again at each append; the last test of
+   `tests/test_audit_lock_fail_closed.py` holds that case and cannot pass until the code exists. The
+   lock fits #374's option A as it is written. #374's option B (move the damaged file aside and
+   start a new file) would need a decision of its own under a lock, because another gate that is
+   running would find a missing or a new file at the path. This block does not decide that.
+   Under B of this block only the file of the dead process is damaged. Under C the next start
+   refuses, as in #374.
 3. **Removing a partly written record must never remove another gate's record.** Point 4 removes
    the bytes a failed write added only if the size of the file shows that nothing else was written
    since the write began. Under A the writer reads that size after it has the lock and the last
@@ -1273,15 +1305,45 @@ live. The second window does not work.
    that is missing, `audit tail` merges by `ts`, the console shows a head for each file, `posture`
    sums them, and the Hub client reads each file. Under C nothing changes except that `clear` is
    refused while a gate is live.
-5. **The cost of a call.** Measured on Linux, Python 3.12.3, 8 CPUs, with a log of 100,000 records
-   (550 bytes each, 55.1 MB), for the append only (`us` is microseconds); a call also waits for its upstream. Today:
-   p50 25 us, p99 36 us, max 113 us. Option A with no other writer: p50 46 us, p99 61 us, max
-   300 us. Option A with 2, 4 and 8 processes appending in a tight loop: p99 95 us, 5.7 ms and
-   14.9 ms, and max 21, 38 and 69 ms. B and C: as today. `from_existing` reads the whole file at
-   start, 460 ms at this size, while reading only the last record takes 86 us, so A can drop the
-   full read at start. `audit verify` of the 100,000 records takes 1.27 s in one file and 1.58 s
-   in eight files of 12,500 (B). Windows and macOS were measured for the lock only: 4 processes
-   appended 600 records in 0.3 s on Windows and 0.2 s on macOS, and the chain verified.
+5. **The time added to an append.** Option A reads the last record from the end of the file: the
+   last byte, then the last 4,096 bytes, and further back in blocks twice as big only if the
+   record is longer. `test_the_last_record_is_read_from_the_end_of_the_log` counts the bytes the
+   reader takes from the file: 4,097 on a log of 0.5 MB and 4,097 on a log of 100 MB, on Linux,
+   Windows and macOS. So the time does not depend on the size of the log. Measured on Linux
+   (Python 3.12.3, 8 CPUs, file cache warm, a record of 550 bytes, no upstream): 5 runs of 20,000
+   appends on each size, the two writers taking turns, 100,000 appends in each cell (`us` is
+   microseconds). The maximum is the largest of the 100,000 and belongs to the scheduler of a host
+   that was also doing other work: the largest of each run of 20,000 ranged from 78 to 1,605 us for
+   today's writer and from 102 to 928 us for option A.
+
+   | Log | Writer | p50 | p99 | max |
+   |---|---|---|---|---|
+   | 1,000 records, 0.55 MB | today | 20 us | 42 us | 1,605 us |
+   | | option A | 37 us | 76 us | 786 us |
+   | 182,000 records, 100.4 MB | today | 21 us | 31 us | 783 us |
+   | | option A | 38 us | 76 us | 928 us |
+
+   Option A adds 17 us at the median on both sizes. A call also waits for its upstream, which takes
+   longer than that. With 2, 4 and 8 processes appending in a tight loop on the log of 100 MB, more
+   than any host sends, the median was 36, 40 and 48 us, the p99 was 155 us, 4.6 ms and 13.3
+   ms, the maximum was 47, 51 and 68 ms, and every chain verified. B and C: as today. The same
+   timing ran in the CI of this pull request, 2,000 appends of each kind on each size, one run on
+   each system. The maximum there is the largest of 2,000 on a shared runner.
+
+   | System | Log | Today p50 / max | Option A p50 / max |
+   |---|---|---|---|
+   | Linux, 3.12.16 | small | 20 us / 54 us | 35 us / 70 us |
+   | | 100 MB | 21 us / 172 us | 35 us / 89 us |
+   | macOS, 3.12.10 | small | 56 us / 303 us | 122 us / 12,962 us |
+   | | 100 MB | 59 us / 952 us | 122 us / 952 us |
+   | Windows, 3.12.10 | small | 251 us / 6,641 us | 339 us / 5,187 us |
+   | | 100 MB | 241 us / 2,351 us | 335 us / 29,828 us |
+
+   Today the gate reads the whole log at start: 4 ms for the small log and 728 ms for the log of 100
+   MB, on Linux. Option A needs only the last record, so that read could go. This block does not
+   propose it, because it changes what `_load_chain_head` does with a line that is not JSON.
+   `audit verify` of the 100,000 records takes 1.27 s in one file and 1.58 s in eight files of
+   12,500 (B), measured earlier on a log of 55 MB.
 6. **A log that is already broken this way.** The gate never repairs it, rewrites it, reorders it
    or splits it, at start or at any other time, and `audit verify` keeps failing at the first
    break. Such a log holds every record as it was written. On the log of two concurrent demo
@@ -1294,10 +1356,37 @@ live. The second window does not work.
    right and the only fault is a `prev` that names an earlier record. It would still exit 1.
    That is not part of this block.
 
-*Not covered by this block.* Network file systems (`flock` and `msvcrt.locking` behave differently
-there, and no test ran on one), so the proposal assumes a local file system for the log. A gate from
-before the change takes no lock and can still fork the chain: it needs a line in the release notes.
-Durability (point 4's list) is as before.
+7. **Network file systems and synced folders are not supported.** The log and its lock file must
+   be on a disk of the machine that runs the gates. Not supported: a log on NFS, SMB or CIFS, sshfs
+   or another network mount; a folder that a sync client copies between machines; and gates on
+   different machines that write one log. `flock` and `msvcrt.locking` are kept by the kernel of
+   one machine for the processes on it. A network mount can hand the call to a server, turn it into
+   another kind of lock, or ignore it, and a lock on one machine does not hold back a gate on
+   another. No test ran on a network file system, so this is a limit the proposal sets and not a
+   measured result. The gate does not detect it: `os.statvfs` has no member for the type of file
+   system (checked on Linux, Python 3.12.3), and the standard library has no other portable way to
+   ask. If a mount refuses the lock call, point 1 applies: the call is denied. If a mount accepts
+   the lock and does not enforce it, nothing tells the gate, and the chain can fork as it does
+   today, which `audit verify` shows as `prev mismatch`. The proposal puts the limit in the README
+   and next to `audit_log` in DESIGN.md, and adds no code for it. B needs no lock and has no such
+   limit; C needs the same lock as A.
+8. **A gate from before the change.** It takes no lock. As `AuditWriter` does today, it reads the
+   chain head once and keeps it in memory. The lock cannot hold it back: a process that does not
+   ask for the lock is not held, and the side file is one that the old gate never opens. So the
+   change works for a log only if every gate that writes that log has the lock. Measured, on Linux,
+   macOS and Windows in the CI of this pull request
+   (`test_it_forks_a_chain_that_writers_with_the_lock_share`): a writer that takes no lock and
+   appends after the head it read forks the chain next to a writer that has the lock, and `audit
+   verify` fails at that record with `seq 2: prev mismatch`. The writer that has the lock reads the
+   last record, whichever gate wrote it, and goes on from it. It does not repair and does not
+   stop, and `audit verify` still fails at the same place. What the user sees is what the user
+   sees today. The proposal does not try to detect an older gate. The release notes of the version
+   that has the lock say that every gate that writes one `audit_log` must be that version, and that
+   older gates are stopped first.
+
+*Not covered by this block.* Durability (point 4's list) is as before. A holder that is suspended
+and not killed, inside the tens of microseconds in which it holds the lock: every other gate on the
+log would deny calls until it runs again. Not measured. Gates on different machines: point 7.
 
 *Recommendation: A, with the 13.2 change first.*
 
@@ -1310,9 +1399,11 @@ Durability (point 4's list) is as before.
    a lock does not outlive a killed holder on any of them.
 3. C ends the second window, which is the case in the issue.
 
-What A costs: a Hub rule change that has to be decided first, about 21 us for each append, and a
-rule that one process that dies in the middle of a write stops every gate on that log until a
-person repairs the file. If that last cost is too high, B is the other choice.
+What A costs: a Hub rule change that has to be decided first, 17 us at the median for each append on
+Linux and 63 to 94 us on the macOS and Windows runners, a limit that the log is on a local disk,
+the fact that a gate from before the change can still fork the chain, and a rule that one process
+that dies in the middle of a write stops every gate on that log until a person repairs the file.
+If that last cost is too high, B is the other choice.
 
 Chain head is printed at `SESSION_END` and can be anchored externally (git note,
 Vault KV, or a transparency log later). `bawbel-gate audit verify <file>` replays the
