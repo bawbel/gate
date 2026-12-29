@@ -30,8 +30,8 @@ opinion.
 - **DevOps** get a stateless-ish sidecar: one process, manifests as env-promoted git
   files, OTel spans, p95 <= 5 ms decision overhead asserted in CI.
 - **DevSecOps/Security** own the loop: triage classes, `harden`, read drift diffs,
-  wire alerts to the SIEM, map controls to PCI DSS v4.0 / ISO 27001 / NIST / NBC
-  TCRMG (DESIGN.md Appendix A).
+  wire alerts to the SIEM, map controls to PCI DSS v4.0 / ISO 27001 / NIST
+  (DESIGN.md Appendix A).
 
 ## Non-goals (refuse politely, cite this file)
 

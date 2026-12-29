@@ -457,7 +457,7 @@ Touches: Flow C (deploy side), Flow D (collection).
 ### 5.3 DevSecOps / Security
 
 You own the loop: classes in, policy out, evidence back. Every control maps to a
-framework row (DESIGN.md Appendix A: PCI DSS v4.0, ISO 27001, NIST, NBC TCRMG).
+framework row (DESIGN.md Appendix A: PCI DSS v4.0, ISO 27001, NIST).
 
 - **AVE triage:** provenance vector + trifecta profile per record; the posture query
   answers "which classes apply to us" mechanically.
