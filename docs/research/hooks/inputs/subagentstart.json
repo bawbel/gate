@@ -1,0 +1,9 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "<HOME>/.claude/projects/<PROJECT_SLUG>/00000000-0000-4000-8000-000000000001.jsonl",
+  "cwd": "<PROJECT_DIR>",
+  "prompt_id": "00000000-0000-4000-8000-000000000002",
+  "agent_id": "agentEXAMPLE01",
+  "agent_type": "general-purpose",
+  "hook_event_name": "SubagentStart"
+}

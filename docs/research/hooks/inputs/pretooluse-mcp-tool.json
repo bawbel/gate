@@ -1,0 +1,24 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "<HOME>/.claude/projects/<PROJECT_SLUG>/00000000-0000-4000-8000-000000000001.jsonl",
+  "cwd": "<PROJECT_DIR>",
+  "prompt_id": "00000000-0000-4000-8000-000000000002",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "mcp__probe__echo",
+  "tool_input": {
+    "text": "hi"
+  },
+  "tool_use_id": "toolu_EXAMPLE03",
+  "mcp_server": {
+    "name": "probe",
+    "source": "dynamic"
+  }
+}

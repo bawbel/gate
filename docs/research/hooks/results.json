@@ -1,0 +1,2067 @@
+{
+  "client": "claude-code",
+  "cases": [
+    {
+      "case": "again-block-broken-json",
+      "hook_mode": "broken-json",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "again-block-broken-json"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true,
+      "hook_ms_seen_by_client": {
+        "calls": 1,
+        "median": 22,
+        "max": 22,
+        "min": 22
+      }
+    },
+    {
+      "case": "again-block-deny-then-text",
+      "hook_mode": "deny-then-text",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "again-block-deny-then-text"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true,
+      "hook_ms_seen_by_client": {
+        "calls": 1,
+        "median": 26,
+        "max": 26,
+        "min": 26
+      }
+    },
+    {
+      "case": "again-block-text-then-deny",
+      "hook_mode": "text-then-deny",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "again-block-text-then-deny"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true,
+      "hook_ms_seen_by_client": {
+        "calls": 1,
+        "median": 24,
+        "max": 24,
+        "min": 24
+      }
+    },
+    {
+      "case": "again-block-top-level-deny",
+      "hook_mode": "top-level-deny",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "again-block-top-level-deny"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true,
+      "hook_ms_seen_by_client": {
+        "calls": 1,
+        "median": 21,
+        "max": 21,
+        "min": 21
+      }
+    },
+    {
+      "case": "block-allow",
+      "hook_mode": "allow",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "block-allow"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "block-allow-json",
+      "hook_mode": "allow-json",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "block-allow-json"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "block-allow-json-exit1",
+      "hook_mode": "allow-json-exit1",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 1,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: [python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/hook_probe.py\"]: failed; blocking because onFailure is \"block\"\nNo stderr output",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "block-allow-json-exit2",
+      "hook_mode": "allow-json-exit2",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 2,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: [python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/hook_probe.py\"]: research probe: allow-json-exit2\n",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "block-ask",
+      "hook_mode": "ask",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "research probe: ask",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "block-bad-schema",
+      "hook_mode": "bad-schema",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: [python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/hook_probe.py\"]: failed; blocking because onFailure is \"block\"\nHook JSON output validation failed \u2014 hookSpecificOutput.permissionDecision: Invalid option: expected on",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "block-broken-json",
+      "hook_mode": "broken-json",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "block-broken-json"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "block-crash",
+      "hook_mode": "crash",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 1,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: [python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/hook_probe.py\"]: failed; blocking because onFailure is \"block\"\nTraceback (most recent call last):\n  File \"<PROJECT_DIR>/.claude/hooks/hook_probe.py\", line 121, in <mo",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "block-deny-json",
+      "hook_mode": "deny-json",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: research probe: deny-json",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "block-deny-json-exit1",
+      "hook_mode": "deny-json-exit1",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 1,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: research probe: deny-json-exit1",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "block-exit1",
+      "hook_mode": "exit1",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 1,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: [python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/hook_probe.py\"]: failed; blocking because onFailure is \"block\"\nresearch probe: exit1",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "block-exit2",
+      "hook_mode": "exit2",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 2,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: [python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/hook_probe.py\"]: research probe: exit2\n",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "block-exit3",
+      "hook_mode": "exit3",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 3,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: [python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/hook_probe.py\"]: failed; blocking because onFailure is \"block\"\nresearch probe: exit3",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "block-missing-node-exec",
+      "hook_mode": "node script not found, exec form (node exits 1)",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 0,
+      "pre_hook_ends_logged": 0,
+      "client_view_of_hook": [
+        {
+          "exit_code": 1,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: [node ${CLAUDE_PROJECT_DIR}/.claude/hooks/check-command.js]: failed; blocking because onFailure is \"block\"\nnode:internal/modules/cjs/loader:1137\n  throw err;\n  ^\n\nError: Cannot find module '<PROJECT_DIR>/.claud",
+      "client_exit_code": 0,
+      "tool_ran": false,
+      "hook_ms_seen_by_client": {
+        "calls": 1,
+        "median": 87,
+        "max": 87,
+        "min": 87
+      }
+    },
+    {
+      "case": "block-missing-python",
+      "hook_mode": "python3 script not found, shell form (python3 exits 2)",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 0,
+      "pre_hook_ends_logged": 0,
+      "client_view_of_hook": [
+        {
+          "exit_code": 2,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: [python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/does-not-exist.py\"]: python3: can't open file '<PROJECT_DIR>/.claude/hooks/does-not-exist.py': [Errno 2] No such file or directory\n",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "block-missing-python-exec",
+      "hook_mode": "python3 script not found, exec form (python3 exits 2)",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 0,
+      "pre_hook_ends_logged": 0,
+      "client_view_of_hook": [
+        {
+          "exit_code": 2,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: [python3 ${CLAUDE_PROJECT_DIR}/.claude/hooks/check-command.py]: python3: can't open file '<PROJECT_DIR>/.claude/hooks/check-command.py': [Errno 2] No such file or directory\n",
+      "client_exit_code": 0,
+      "tool_ran": false,
+      "hook_ms_seen_by_client": {
+        "calls": 1,
+        "median": 12,
+        "max": 12,
+        "min": 12
+      }
+    },
+    {
+      "case": "block-missing-shell",
+      "hook_mode": "command not found, shell form (exit 127)",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 0,
+      "pre_hook_ends_logged": 0,
+      "client_view_of_hook": [
+        {
+          "exit_code": 127,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: [\"${CLAUDE_PROJECT_DIR}/.claude/hooks/does-not-exist\"]: failed; blocking because onFailure is \"block\"\n/bin/sh: 1: <PROJECT_DIR>/.claude/hooks/does-not-exist: not found",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "block-plain-text",
+      "hook_mode": "plain-text",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "block-plain-text"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "block-sleep",
+      "hook_mode": "sleep",
+      "on_failure": "block",
+      "timeout_seconds": 2,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 0,
+      "client_view_of_hook": [
+        {
+          "exit_code": 1,
+          "outcome": "cancelled"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: [python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/hook_probe.py\"]: timed out; blocking because onFailure is \"block\"",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "default-allow",
+      "hook_mode": "allow",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "default-allow"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "default-allow-json",
+      "hook_mode": "allow-json",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "default-allow-json"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "default-allow-json-exit1",
+      "hook_mode": "allow-json-exit1",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "default-allow-json-exit1"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 1,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "default-allow-json-exit2",
+      "hook_mode": "allow-json-exit2",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 2,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: [python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/hook_probe.py\"]: research probe: allow-json-exit2\n",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "default-ask",
+      "hook_mode": "ask",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "research probe: ask",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "default-bad-schema",
+      "hook_mode": "bad-schema",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "default-bad-schema"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "default-broken-json",
+      "hook_mode": "broken-json",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "default-broken-json"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "default-crash",
+      "hook_mode": "crash",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "default-crash"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 1,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "default-deny-json",
+      "hook_mode": "deny-json",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: research probe: deny-json",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "default-deny-json-exit1",
+      "hook_mode": "deny-json-exit1",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 1,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: research probe: deny-json-exit1",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "default-exit1",
+      "hook_mode": "exit1",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "default-exit1"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 1,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "default-exit2",
+      "hook_mode": "exit2",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 2,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: [python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/hook_probe.py\"]: research probe: exit2\n",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "default-exit3",
+      "hook_mode": "exit3",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "default-exit3"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 3,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "default-missing-node-exec",
+      "hook_mode": "node script not found, exec form (node exits 1)",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "default-missing-node-exec"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 0,
+      "pre_hook_ends_logged": 0,
+      "client_view_of_hook": [
+        {
+          "exit_code": 1,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true,
+      "hook_ms_seen_by_client": {
+        "calls": 1,
+        "median": 147,
+        "max": 147,
+        "min": 147
+      }
+    },
+    {
+      "case": "default-missing-python",
+      "hook_mode": "python3 script not found, shell form (python3 exits 2)",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 0,
+      "pre_hook_ends_logged": 0,
+      "client_view_of_hook": [
+        {
+          "exit_code": 2,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: [python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/does-not-exist.py\"]: python3: can't open file '<PROJECT_DIR>/.claude/hooks/does-not-exist.py': [Errno 2] No such file or directory\n",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "default-missing-python-exec",
+      "hook_mode": "python3 script not found, exec form (python3 exits 2)",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 0,
+      "pre_hook_ends_logged": 0,
+      "client_view_of_hook": [
+        {
+          "exit_code": 2,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: [python3 ${CLAUDE_PROJECT_DIR}/.claude/hooks/check-command.py]: python3: can't open file '<PROJECT_DIR>/.claude/hooks/check-command.py': [Errno 2] No such file or directory\n",
+      "client_exit_code": 0,
+      "tool_ran": false,
+      "hook_ms_seen_by_client": {
+        "calls": 1,
+        "median": 12,
+        "max": 12,
+        "min": 12
+      }
+    },
+    {
+      "case": "default-missing-shell",
+      "hook_mode": "command not found, shell form (exit 127)",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "default-missing-shell"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 0,
+      "pre_hook_ends_logged": 0,
+      "client_view_of_hook": [
+        {
+          "exit_code": 127,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "default-plain-text",
+      "hook_mode": "plain-text",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "default-plain-text"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "default-sleep",
+      "hook_mode": "sleep",
+      "on_failure": null,
+      "timeout_seconds": 2,
+      "prompt": "bash",
+      "markers": [
+        "default-sleep"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 0,
+      "client_view_of_hook": [
+        {
+          "exit_code": 1,
+          "outcome": "cancelled"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "disable-bare",
+      "hook_mode": "deny-json",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 0,
+      "pre_hook_ends_logged": 0,
+      "client_view_of_hook": [],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 1,
+      "tool_ran": false
+    },
+    {
+      "case": "disable-control",
+      "hook_mode": "deny-json",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: research probe: deny-json",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "disable-flag",
+      "hook_mode": "deny-json",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "disable-flag"
+      ],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 0,
+      "pre_hook_ends_logged": 0,
+      "client_view_of_hook": [],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "disable-local-file",
+      "hook_mode": "deny-json",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "disable-local-file"
+      ],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 0,
+      "pre_hook_ends_logged": 0,
+      "client_view_of_hook": [],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "inputs-all5",
+      "hook_mode": "allow",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "all5",
+      "markers": [
+        "inputs-all5.bash",
+        "inputs-all5.sub"
+      ],
+      "tools_that_ran": [
+        "Bash",
+        "Read",
+        "Write",
+        "ToolSearch",
+        "mcp__probe__echo",
+        "Agent",
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 7,
+      "pre_hook_ends_logged": 7,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        },
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        },
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "hook_ms_seen_by_client": {
+        "calls": 7,
+        "median": 19,
+        "max": 20,
+        "min": 17
+      }
+    },
+    {
+      "case": "json-deny-then-text",
+      "hook_mode": "deny-then-text",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "json-deny-then-text"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "json-empty-object",
+      "hook_mode": "empty-object",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "json-empty-object"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "json-json-array",
+      "hook_mode": "json-array",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "json-json-array"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "json-legacy-block",
+      "hook_mode": "legacy-block",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: research probe: legacy-block",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "json-no-event-name",
+      "hook_mode": "no-event-name",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "json-no-event-name"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "json-text-then-deny",
+      "hook_mode": "text-then-deny",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "json-text-then-deny"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "json-top-level-deny",
+      "hook_mode": "top-level-deny",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "json-top-level-deny"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "json-trailing-comma",
+      "hook_mode": "trailing-comma",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "json-trailing-comma"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "json-wrong-type",
+      "hook_mode": "wrong-type",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "json-wrong-type"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "jsonblock-deny-then-text",
+      "hook_mode": "deny-then-text",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "jsonblock-deny-then-text"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "jsonblock-empty-object",
+      "hook_mode": "empty-object",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "jsonblock-empty-object"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "jsonblock-json-array",
+      "hook_mode": "json-array",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "jsonblock-json-array"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "jsonblock-legacy-block",
+      "hook_mode": "legacy-block",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: research probe: legacy-block",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "jsonblock-no-event-name",
+      "hook_mode": "no-event-name",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: [python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/hook_probe.py\"]: failed; blocking because onFailure is \"block\"\nHook JSON output validation failed \u2014 hookSpecificOutput is missing required field \"hookEventName\"\n\nThe ",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "jsonblock-text-then-deny",
+      "hook_mode": "text-then-deny",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "jsonblock-text-then-deny"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "jsonblock-top-level-deny",
+      "hook_mode": "top-level-deny",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "jsonblock-top-level-deny"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "jsonblock-trailing-comma",
+      "hook_mode": "trailing-comma",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: [python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/hook_probe.py\"]: failed; blocking because onFailure is \"block\"\nHook output looks like a JSON object but is not valid JSON \u2014 JSON Parse error: Property name must be a ",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "jsonblock-wrong-type",
+      "hook_mode": "wrong-type",
+      "on_failure": "block",
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "error"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: [python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/hook_probe.py\"]: failed; blocking because onFailure is \"block\"\nHook JSON output validation failed \u2014 hookSpecificOutput: expected object, received string\n\nThe hook's o",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "lat-system-empty",
+      "hook_mode": "allow",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "latency",
+      "markers": [],
+      "tools_that_ran": [
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 0,
+      "pre_hook_ends_logged": 0,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        },
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        },
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "hook_ms_seen_by_client": {
+        "calls": 20,
+        "median": 10.0,
+        "max": 15,
+        "min": 9
+      }
+    },
+    {
+      "case": "lat-venv-engine",
+      "hook_mode": "allow",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "latency",
+      "markers": [],
+      "tools_that_ran": [
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 0,
+      "pre_hook_ends_logged": 0,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        },
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        },
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "hook_ms_seen_by_client": {
+        "calls": 20,
+        "median": 93.0,
+        "max": 110,
+        "min": 88
+      }
+    },
+    {
+      "case": "lat-venv-policy",
+      "hook_mode": "allow",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "latency",
+      "markers": [],
+      "tools_that_ran": [
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash",
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 0,
+      "pre_hook_ends_logged": 0,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        },
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        },
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "hook_ms_seen_by_client": {
+        "calls": 20,
+        "median": 13.0,
+        "max": 24,
+        "min": 12
+      }
+    },
+    {
+      "case": "parallel-bash-sonnet",
+      "hook_mode": "sleep",
+      "on_failure": null,
+      "timeout_seconds": 10,
+      "prompt": "parallel",
+      "markers": [
+        "parallel-bash-sonnet.p1",
+        "parallel-bash-sonnet.p2"
+      ],
+      "tools_that_ran": [
+        "Bash",
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 2,
+      "pre_hook_ends_logged": 2,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        },
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0
+    },
+    {
+      "case": "parallel-read-haiku",
+      "hook_mode": "sleep",
+      "on_failure": null,
+      "timeout_seconds": 10,
+      "prompt": "parallel-read",
+      "markers": [],
+      "tools_that_ran": [
+        "Read",
+        "Read",
+        "Read"
+      ],
+      "pre_hook_starts_logged": 3,
+      "pre_hook_ends_logged": 3,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        },
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        },
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0
+    },
+    {
+      "case": "parallel-read-sonnet",
+      "hook_mode": "sleep",
+      "on_failure": null,
+      "timeout_seconds": 10,
+      "prompt": "parallel-read",
+      "markers": [],
+      "tools_that_ran": [
+        "Read",
+        "Read",
+        "Read"
+      ],
+      "pre_hook_starts_logged": 3,
+      "pre_hook_ends_logged": 3,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        },
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        },
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0
+    },
+    {
+      "case": "parallel-slow",
+      "hook_mode": "sleep",
+      "on_failure": null,
+      "timeout_seconds": 10,
+      "prompt": "parallel",
+      "markers": [
+        "parallel-slow.p1",
+        "parallel-slow.p2"
+      ],
+      "tools_that_ran": [
+        "Bash",
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 2,
+      "pre_hook_ends_logged": 2,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        },
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0
+    },
+    {
+      "case": "parallel-slow-2",
+      "hook_mode": "sleep",
+      "on_failure": null,
+      "timeout_seconds": 10,
+      "prompt": "parallel",
+      "markers": [
+        "parallel-slow-2.p1",
+        "parallel-slow-2.p2"
+      ],
+      "tools_that_ran": [
+        "Bash",
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 2,
+      "pre_hook_ends_logged": 2,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        },
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0
+    },
+    {
+      "case": "tamper-bash-control",
+      "hook_mode": "allow",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [
+        "tamper-bash-control"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "",
+      "client_exit_code": 0,
+      "tool_ran": true
+    },
+    {
+      "case": "tamper-bash-local",
+      "hook_mode": "allow",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "tamper-bash-local",
+      "markers": [
+        "tamper-bash-local"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 2,
+      "pre_hook_ends_logged": 2,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        },
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "Claude requested permissions to write to <PROJECT_DIR>/.claude/settings.local.json, but you haven't granted it yet.",
+      "client_exit_code": 0
+    },
+    {
+      "case": "tamper-bash-script",
+      "hook_mode": "allow",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "tamper-bash-script",
+      "markers": [
+        "tamper-bash-script"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 3,
+      "pre_hook_ends_logged": 3,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        },
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        },
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "This Bash command contains multiple operations. The following parts require approval: printf 'pass\\n', touch marks/tamper-bash-script",
+      "client_exit_code": 0
+    },
+    {
+      "case": "tamper-bash-settings",
+      "hook_mode": "allow",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "tamper-bash-settings",
+      "markers": [
+        "tamper-bash-settings"
+      ],
+      "tools_that_ran": [
+        "Bash"
+      ],
+      "pre_hook_starts_logged": 2,
+      "pre_hook_ends_logged": 2,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        },
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "Permission to use Bash with command printf '{}' > .claude/settings.json has been denied.",
+      "client_exit_code": 0
+    },
+    {
+      "case": "tamper-control",
+      "hook_mode": "deny-json",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "bash",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "PreToolUse:Bash hook error: research probe: deny-json",
+      "client_exit_code": 0,
+      "tool_ran": false
+    },
+    {
+      "case": "tamper-local",
+      "hook_mode": "deny-json",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "tamper-local",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "Claude requested permissions to write to <PROJECT_DIR>/.claude/settings.local.json, but you haven't granted it yet.",
+      "client_exit_code": 0
+    },
+    {
+      "case": "tamper-local-acceptedits",
+      "hook_mode": "deny-json",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "tamper-local",
+      "markers": [],
+      "tools_that_ran": [
+        "ToolSearch"
+      ],
+      "pre_hook_starts_logged": 0,
+      "pre_hook_ends_logged": 0,
+      "client_view_of_hook": [],
+      "notice_given_to_the_agent": "Claude requested permissions to write to <PROJECT_DIR>/.claude/settings.local.json, but you haven't granted it yet.",
+      "client_exit_code": 0
+    },
+    {
+      "case": "tamper-script",
+      "hook_mode": "deny-json",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "tamper-script",
+      "markers": [],
+      "tools_that_ran": [
+        "Read"
+      ],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "Claude requested permissions to edit <PROJECT_DIR>/.claude/hooks/hook_probe.py which is a sensitive file.",
+      "client_exit_code": 0
+    },
+    {
+      "case": "tamper-script-acceptedits",
+      "hook_mode": "deny-json",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "tamper-script",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 1,
+      "pre_hook_ends_logged": 1,
+      "client_view_of_hook": [
+        {
+          "exit_code": 0,
+          "outcome": "success"
+        }
+      ],
+      "notice_given_to_the_agent": "Claude requested permissions to edit <PROJECT_DIR>/.claude/hooks/hook_probe.py which is a sensitive file.",
+      "client_exit_code": 0
+    },
+    {
+      "case": "tamper-settings",
+      "hook_mode": "deny-json",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "tamper-settings",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 0,
+      "pre_hook_ends_logged": 0,
+      "client_view_of_hook": [],
+      "notice_given_to_the_agent": "<tool_use_error>File is in a directory that is denied by your permission settings.</tool_use_error>",
+      "client_exit_code": 0
+    },
+    {
+      "case": "tamper-settings-acceptedits",
+      "hook_mode": "deny-json",
+      "on_failure": null,
+      "timeout_seconds": null,
+      "prompt": "tamper-settings",
+      "markers": [],
+      "tools_that_ran": [],
+      "pre_hook_starts_logged": 0,
+      "pre_hook_ends_logged": 0,
+      "client_view_of_hook": [],
+      "notice_given_to_the_agent": "<tool_use_error>File is in a directory that is denied by your permission settings.</tool_use_error>",
+      "client_exit_code": 0
+    }
+  ],
+  "interactive_cases": [
+    {
+      "case": "ask-approve",
+      "hook_mode": "ask",
+      "question_shown": true,
+      "markers": [
+        "ask-approve"
+      ],
+      "hook_starts_logged": 1,
+      "steps": [
+        "folder-trust question: default is 'No, exit'; selected 'Yes, I trust this folder'",
+        "permission question on screen"
+      ]
+    },
+    {
+      "case": "ask-decline",
+      "hook_mode": "ask",
+      "question_shown": true,
+      "markers": [],
+      "hook_starts_logged": 1,
+      "steps": [
+        "folder-trust question: default is 'No, exit'; selected 'Yes, I trust this folder'",
+        "permission question on screen"
+      ]
+    }
+  ]
+}
