@@ -8,6 +8,10 @@ that idea, so the tests can show what the lock does on each platform.
         takes the lock, prints `held`, keeps it for SECONDS (or until it is killed), lets go
     python lock_probe.py append LOG_PATH LOCK_PATH COUNT NAME
         appends COUNT chained records, each under the lock, each after reading the last record
+    python lock_probe.py stale LOG_PATH NAME
+        what a gate from before the change does: reads the last record once, prints `ready`,
+        waits for a line on stdin, then appends one record after the record it read, with no
+        lock and without reading the log again
 
 The lock is on a side file, not on the log: on Windows `msvcrt.locking` is mandatory and a locked
 byte of the log could not be read by another process, and the console, `audit tail` and the
@@ -95,11 +99,15 @@ def last_record(path: Path) -> tuple[str, int]:
             end, block = start, block * 2
 
 
-def append(log: Path, lock_fd: int, name: str, n: int, timeout: float = 30.0) -> None:
+def append(
+    log: Path, lock_fd: int, name: str, n: int, timeout: float = 30.0,
+    extra: dict | None = None,
+) -> None:
+    """One record under the lock. `extra` adds members, to give a record the size of a real one."""
     acquire(lock_fd, timeout)
     try:
         prev, last = last_record(log)
-        record = {"seq": last + 1, "writer": name, "n": n}
+        record = {"seq": last + 1, "writer": name, "n": n, **(extra or {})}
         body = {**record, "prev": prev}
         record["prev"] = prev
         record["hash"] = _compute_hash(body, prev)
@@ -122,6 +130,15 @@ def _main(argv: list[str]) -> None:
         log, fd = Path(argv[1]), open_lock_file(Path(argv[2]))
         for n in range(int(argv[3])):
             append(log, fd, argv[4], n)
+    elif argv[0] == "stale":
+        log = Path(argv[1])
+        prev, last = last_record(log)  # read once, kept in memory, as AuditWriter does
+        print("ready", flush=True)
+        sys.stdin.readline()
+        record = {"seq": last + 1, "writer": argv[2], "n": 0, "prev": prev}
+        record["hash"] = _compute_hash(dict(record), prev)
+        with log.open("ab") as fh:
+            fh.write((json.dumps(record, separators=(",", ":")) + "\n").encode("utf-8"))
 
 
 if __name__ == "__main__":
