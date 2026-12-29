@@ -618,6 +618,10 @@ request that added this section.
   the gate: in a check with a stand-in server that sleeps, a call to another server sent after it
   was not answered after 8 seconds.
 - `audit verify` accepts a gap in `seq`: records numbered 1, 2 and 8 verify as an intact chain.
+- A new session starts without the taint of the last one. Taint lives in the memory of one gate
+  process, and at start the gate reads only the chain head from the audit log. Something that a
+  tool response stored in one session (a file, a note, a memory entry) is not tainted when a later
+  session starts. `tests/replay/test_session_starts_clean.py` records this (DESIGN.md 10).
 - A tool description that changes during a session is not re-checked. The gate takes each
   server's `tools/list` once, at session start, answers every later `tools/list` from that
   list, and writes no `DRIFT_DETECTED` record for a change during a session.

@@ -1291,6 +1291,17 @@ Stated plainly; these go in public docs, not only here.
    raise attacker cost; they are not information-flow proofs.
 6. **Semantic drift diffing has false negatives.** A payload crafted to survive noise
    suppression is conceivable; `diff: hash` mode exists for zero-tolerance resources.
+7. **A new session starts without the taint of the last one.** Session state is made when
+   the gate starts and is not carried over (11.1). The taint set, `private_touched` and
+   `untrusted_seen` live in the memory of one gate process, and the only thing the gate
+   reads from the audit log at start is the chain head (8.6). The log keeps the records of
+   the earlier session, and no later session reads taint back from them. Something that a
+   tool response stored in one session, such as a file, a note or a memory entry, is
+   therefore not tainted when a later session starts, and a later session gains taint only
+   from what it receives itself. An attack that stores something in one session and uses it
+   in the next gets no help from session taint at the start of the second.
+   `tests/replay/test_session_starts_clean.py` records this. Whether a workspace should keep
+   its taint across sessions is a later design question and is not decided here.
 
 ## 11. Deployment and operations
 
