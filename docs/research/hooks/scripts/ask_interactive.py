@@ -51,6 +51,7 @@ def main():
         case,
         Namespace(
             hook_command=None,
+            hook_args_json=None,
             matcher="Bash",
             timeout=None,
             on_failure=None,
@@ -89,7 +90,7 @@ def main():
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 140, 0, 0))
     buffer = ""
     events = []
-    trusted = asked = False
+    folder_answered = asked = False
     deadline = time.time() + args.seconds
     while time.time() < deadline:
         ready, _, _ = select.select([fd], [], [], 0.5)
@@ -103,12 +104,16 @@ def main():
             buffer += data.decode("utf8", "replace")
         text = clean(buffer)
         low = text.lower()
-        if not trusted and "trust this folder?" in low and "yes, i trust this folder" in low:
+        if (
+            not folder_answered
+            and "trust this folder?" in low
+            and "yes, i trust this folder" in low
+        ):
             time.sleep(0.5)
             os.write(fd, b"\x1b[B")
             time.sleep(0.4)
             os.write(fd, b"\r")
-            trusted = True
+            folder_answered = True
             events.append(
                 (
                     "folder-trust question: default is 'No, exit'; selected 'Yes, I trust this "
