@@ -24,6 +24,7 @@ same PR that introduces it.
 | audit record | one hash-chained JSONL entry | log entry, log line, event (alone) |
 | chain | the linked sequence of audit records | log, trail |
 | chain head | hash of the latest record | tip, HEAD (git connotation) |
+| audit lock | the exclusive lock on `<audit_log>.lock` that a process holds while it reads the last record and writes one (DESIGN.md 8.6). Not a pin | mutex, semaphore, pin |
 | pin | recorded integrity hash (`tool_schema_integrity` etc.) | lock, freeze |
 | drift | pinned content changed after review | change, update, diff (alone) |
 | suspend | withhold a drifted server's tools | disable, ban, block (alone) |

@@ -613,7 +613,19 @@ request that added this section.
   `fsync`. A write that fails halfway is removed, so the file holds only complete records. If it
   cannot be removed, the gate writes no further record until it is restarted, and every call it
   would forward is denied. A file that ends in a partial line when the gate starts is not
-  repaired: the first record the gate writes is appended to that line.
+  repaired and is not appended to: the gate starts no session and exits with status 1. A gate
+  that is running when another process leaves a partial line denies every call it would forward,
+  until a person cuts the incomplete bytes off.
+- Two gates, or a gate and `bawbel-gate clear`, can write one `audit_log`. Each append takes an
+  exclusive lock on `<audit_log>.lock`, waits for it for at most 2 seconds, reads the last record
+  of the log again and writes after it. If the lock is not free in time, the call is denied with
+  `audit_unavailable` and the gate goes on; at the start, the gate starts no session and exits with
+  status 1. The log and its lock file must be on a local disk of the machine that runs the gates:
+  network file systems, folders that a sync client copies and gates on different machines are not
+  supported, and the gate does not detect them. Every gate that writes one log must be this
+  version: a gate from before takes no lock and can still fork the chain. A log that two gates
+  share cannot be sent to the Hub yet, because the Hub reader refuses the gaps in `seq` that two
+  sessions in one log leave.
 - The gate sets no time limit on an upstream. A server that reads a call and never answers holds
   the gate: in a check with a stand-in server that sleeps, a call to another server sent after it
   was not answered after 8 seconds.
