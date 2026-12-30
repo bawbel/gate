@@ -119,7 +119,8 @@ class TestTheLastRecordIsReadFromTheEnd:
     def test_a_log_with_lines_that_end_in_carriage_return_and_line_feed(self, tmp_path):
         log = tmp_path / "audit.jsonl"
         AuditWriter(log).append(_event(0))
-        log.write_bytes(log.read_bytes().replace(b"\n", b"\r\n"))
+        # The writer ends a line with os.linesep, so on Windows the lines already end in CRLF.
+        log.write_bytes(log.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
 
         AuditWriter.from_existing(log).append(_event(1))
 
