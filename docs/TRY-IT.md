@@ -18,7 +18,7 @@ lines. The test runs scene 11 only when `bawbel` is on `PATH`.
 
 ## What you need
 
-- Linux or macOS. Windows is not supported yet (see Limits).
+- Linux or macOS. Windows: the test suite passes there in CI, and this page was not run there (see Limits).
 - Python 3.10 or newer. The commands were run with Python 3.12.3 on Linux (kernel 6.8, x86-64).
 - `jq` (scene 8 reads the audit log with it) and `bash`.
 - A clone of this repository, for the stub servers and manifests in [`examples/demo`](../examples/demo/README.md) and the small input
@@ -434,8 +434,8 @@ has the rest of how the two fit together. This page uses only the two scanner co
 - **Tool descriptions are read once.** The gate reads a server's tool descriptions when a session starts and does not look again. A
   description that changes during a session is not caught.
 - **What the gate sees.** MCP tool calls routed through it, and no more. A host that calls a server directly bypasses it.
-- **Windows.** Not supported yet. Nothing on this page was run on Windows by us, and the repository's CI runs the test suite there as an
-  experimental job.
+- **Windows.** The README lists Windows as supported because the test suite passes there in CI on every run. Nothing on this page
+  was run on Windows by us, and no MCP client was tried there.
 - **Stubs.** The servers and the client here are scripts. A real MCP client and real servers were not run for this page.
 
 ## Tell us what broke

@@ -62,6 +62,12 @@ itemized here; this file picks up from that baseline.
   it, and an `allow` in such a draft may be for a tool that changes things. Read each `allow`
   grant, or run `learn synthesize` again into a new directory and compare the two. The rule reads
   a name and nothing else, so a tool with a read name can still change things.
+- The README ("Known limits") and DESIGN.md section 10 say that a new session starts without the
+  taint of the last one: session taint lives in the memory of one gate process. This is what the
+  gate already does, and `tests/replay/test_session_starts_clean.py` records it (#401). No
+  behaviour changes. `docs/TRY-IT.md` no longer says that Windows is not supported yet: it says
+  what the README says, that the test suite passes on Windows in CI and that nothing on that page
+  was run there.
 
 ### Fixed
 
