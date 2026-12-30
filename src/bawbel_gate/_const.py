@@ -90,6 +90,15 @@ AUDIT_CHAIN_GENESIS = "sha256:" + "0" * 64  # prev for the first record
 AUDIT_HASH_PREFIX = "sha256:"
 ARGS_SHA256_DEFAULT = None  # args hashed, not stored, by default
 
+# --- Lock between processes that write one audit log (see DESIGN.md 8.6, "Two gates on one
+# audit file"). A constant and not a setting: no config member, flag or variable changes it. ---
+AUDIT_LOCK_WAIT_SECONDS = 2.0  # at most this long for the lock; then audit_unavailable
+AUDIT_LOCK_RETRY_SECONDS = 0.001  # between two tries for the lock
+AUDIT_LOCK_SUFFIX = ".lock"  # the lock file is <audit_log>.lock, beside the resolved log path
+AUDIT_LOCK_MODE = 0o600
+AUDIT_TAIL_BLOCK_BYTES = 4096  # the last record is read from the end of the log in blocks
+AUDIT_TAIL_MAX_BYTES = 1024 * 1024  # a last line longer than this is not read: audit_unavailable
+
 # --- Approval (see DESIGN.md 7.5) ---
 APPROVAL_TIMEOUT_DEFAULT_S = 120
 APPROVAL_ON_TIMEOUT = EFFECT_DENY  # fail-closed; not configurable
