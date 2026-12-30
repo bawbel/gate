@@ -223,30 +223,33 @@ class TestTheTimeAnAppendAdds:
              f"took {taken} bytes from the file")
         assert taken <= 64 * 1024
 
-    def test_the_time_of_one_append_with_and_without_the_lock(self, sized_log, tmp_path):
+    def test_the_time_of_one_append_of_the_writer_and_of_the_model(self, sized_log, tmp_path):
+        """The gate's writer, which takes the lock and reads the last record again, next to the
+        model in tests/fixtures/lock_probe.py that the first measurements used."""
         label, count, path = sized_log
         appends = 2000
-        plain, locked = tmp_path / "plain.jsonl", tmp_path / "locked.jsonl"
-        shutil.copyfile(path, plain)
-        shutil.copyfile(path, locked)
+        gate, model = tmp_path / "gate.jsonl", tmp_path / "model.jsonl"
+        shutil.copyfile(path, gate)
+        shutil.copyfile(path, model)
 
-        writer = AuditWriter.from_existing(plain)  # reads the whole file, once, at start
-        today: list[int] = []
+        writer = AuditWriter.from_existing(gate)
+        gate_times: list[int] = []
         for n in range(appends):
             began = time.perf_counter()
             writer.append(_event(n))
-            today.append(int((time.perf_counter() - began) * 1e6))
+            gate_times.append(int((time.perf_counter() - began) * 1e6))
 
-        fd = lock_probe.open_lock_file(tmp_path / "locked.jsonl.lock")
-        with_lock: list[int] = []
+        fd = lock_probe.open_lock_file(tmp_path / "model.jsonl.lock")
+        model_times: list[int] = []
         for n in range(appends):
             began = time.perf_counter()
-            lock_probe.append(locked, fd, "w", n, extra=_event(n))
-            with_lock.append(int((time.perf_counter() - began) * 1e6))
+            lock_probe.append(model, fd, "w", n, extra=_event(n))
+            model_times.append(int((time.perf_counter() - began) * 1e6))
 
-        _say(f"{label} log, {appends} appends each. Today: {_percentiles(today)}. "
-             f"With the lock and the last record read again: {_percentiles(with_lock)}")
-        result = verify_chain(locked)
-        assert result.ok, result.error
-        assert result.records == count + appends
-        assert sorted(with_lock)[len(with_lock) // 2] < 20_000  # a whole-file read would not be
+        _say(f"{label} log, {appends} appends each. The gate's writer: {_percentiles(gate_times)}. "
+             f"The model with the lock: {_percentiles(model_times)}")
+        for done in (gate, model):
+            result = verify_chain(done)
+            assert result.ok, result.error
+            assert result.records == count + appends
+        assert sorted(gate_times)[len(gate_times) // 2] < 20_000  # a whole-file read would not be
