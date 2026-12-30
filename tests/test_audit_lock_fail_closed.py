@@ -1,15 +1,15 @@
-"""Issue #395: what option A of DESIGN.md 8.6 does when the lock cannot be taken.
+"""Issue #395: what the gate does when the lock between processes cannot be taken (DESIGN.md 8.6).
 
-Option A is a lock between processes: each append takes an exclusive lock on the side file
-`<audit_log>.lock`, reads the last record of the log again, writes one record and lets go. These
-tests run real `serve` processes and a real process that holds the lock, and they describe the
-cases the proposal answers: the lock is not free in time, its holder is killed, the lock file
-cannot be opened, the last line of the log is incomplete, and `clear` meets a lock that is not
-free. In each, a call whose record cannot be written is not forwarded (no record, no forward).
+Each append takes an exclusive lock on the side file `<audit_log>.lock`, reads the last record of
+the log again, writes one record and lets go. These tests run real `serve` processes and a real
+process that holds the lock, and they cover the cases the decision answers once a gate is running:
+the lock is not free in time, its holder is killed, the lock file cannot be opened, the last line of
+the log is incomplete, and `clear` meets a lock that is not free. In each, a call whose record
+cannot be written is not forwarded (no record, no forward). The same causes at the start of a
+session are in tests/test_audit_lock_start.py, and the link in tests/test_audit_lock_link.py.
 
-They were committed failing, before any change: `develop` takes no lock, so every one of them fails
-on it. They describe option A only. If the maintainer decides on another option, this file is
-replaced by the tests of that option, and tests/test_audit_two_gates.py stays.
+They were committed failing, before the change: `develop` took no lock, so each of them failed on
+it.
 """
 
 from __future__ import annotations
@@ -128,19 +128,23 @@ class TestALockThatIsNotFree:
 
 
 class TestALockFileThatCannotBeOpened:
+    """A gate that is running when the lock file becomes unusable. At the start the same cause ends
+    the start: tests/test_audit_lock_start.py."""
+
     def test_the_call_is_denied_and_nothing_is_forwarded(self, tmp_path):
         audit = tmp_path / "audit.jsonl"
-        _lock_path(audit).mkdir()  # a directory where the lock file has to be
         gate = _Gate(tmp_path, "one", audit)
         gate.start()
+        lock = _lock_path(audit)
+        lock.unlink(missing_ok=True)  # a directory where the lock file has to be
+        lock.mkdir()
 
         answer = _call_answer(gate, 3)
         gate.end()
 
         _assert_denied_as_unavailable(answer)
         assert gate.forwarded() == []
-        decided = [r for r in _records(audit) if r["event"] == "CALL_DECIDED"] \
-            if audit.exists() else []
+        decided = [r for r in _records(audit) if r["event"] == "CALL_DECIDED"]
         assert decided == []
 
 

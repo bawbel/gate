@@ -1,20 +1,14 @@
 """Issue #395: two gates that write one audit log, and `clear` during a live session.
 
 Each gate is a real `bawbel-gate serve` process. Two of them are given configs that name the same
-`audit_log`, and `clear` is the real command. Each gate keeps the chain head it read when it
-started and appends after it, so two records follow the same record and `audit verify` fails on a
-log that nobody touched.
+`audit_log`, and `clear` is the real command. Before the lock of DESIGN.md 8.6, each gate kept the
+chain head it read when it started and appended after it, so two records followed the same record
+and `audit verify` failed on a log that nobody touched.
 
-These tests say what must hold whichever way DESIGN.md 8.6 settles it (a lock between processes,
-one file for each gate, or a refusal to start): after normal use, `audit verify` accepts what the
-gates wrote, and every call the upstream received has a record. They were committed failing,
-before any change. The tests of the classes TestTwoGatesOneLog and TestClearDuringALiveSession
-fail on `develop`; TestControls passes before and after and pins what must not change.
-
-What changes with the decision, and where: `_verify` takes the path the config names and, if the
-decision is one file for each gate, a folder. `_Gate.start` fails if a gate refuses to start, so a
-decision that makes the second gate refuse (option C) turns the tests with two gates into tests
-that read its message.
+After normal use, `audit verify` accepts what the gates wrote, and every call the upstream received
+has a record. The tests of the classes TestTwoGatesOneLog and TestClearDuringALiveSession were
+committed failing, before the change: they failed on `develop`. TestControls passed before and
+after and pins what must not change.
 """
 
 from __future__ import annotations

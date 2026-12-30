@@ -1,6 +1,6 @@
 """A lock between processes, with the standard library only, for tests/test_audit_lock_platform.py.
 
-Issue #395, option A of DESIGN.md 8.6: each append takes a lock, reads the last record again,
+Issue #395, the lock of DESIGN.md 8.6: each append takes a lock, reads the last record again,
 writes one record and lets go. This file is not the gate's writer. It holds the smallest form of
 that idea, so the tests can show what the lock does on each platform.
 

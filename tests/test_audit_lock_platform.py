@@ -1,19 +1,17 @@
 """Issue #395: what a lock between processes does on this platform, standard library only.
 
-Option A of DESIGN.md 8.6 (a lock between processes; each append takes it and reads the last
-record again) is preferred only if it works on Linux, macOS and Windows with the standard
-library. These tests are the evidence the proposal cites. They use tests/fixtures/lock_probe.py,
-which holds the smallest form of the idea (`fcntl.flock` on Linux and macOS, `msvcrt.locking` on
-Windows, both on a side file) and none of the gate's writer. They pass or fail on each platform
-the CI runs. Each prints what it measured as a warning, which the CI log shows at the end of the
-run.
+DESIGN.md 8.6 decides on a lock between processes: each append takes it and reads the last record
+again. These tests are the evidence that it works on Linux, macOS and Windows with the standard
+library. They use tests/fixtures/lock_probe.py, which holds the smallest form of the idea
+(`fcntl.flock` on Linux and macOS, `msvcrt.locking` on Windows, both on a side file) and none of
+the gate's writer. They pass or fail on each platform the CI runs. Each prints what it measured as
+a warning, which the CI log shows at the end of the run.
 
 They also show what a writer that takes no lock does next to one that does (a gate from before the
 change), that the last record is read from the end of the log and not from the whole file, and the
 time of one append on a small log and on a log of 100 MB, with the lock and without.
 
-They test the platform, not the gate. If the maintainer chooses an option other than A, this file
-and the fixture are removed in the pull request that records the decision.
+They test the platform, not the gate. The gate's own lock is in tests/test_audit_lock_unit.py.
 """
 
 from __future__ import annotations
