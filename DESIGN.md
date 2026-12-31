@@ -1284,8 +1284,8 @@ GATE-90 ([#345](https://github.com/bawbel/gate/issues/345)) adds `gate_version` 
 
 ## 9. AVE records: schema 1.3.0
 
-The gate targets AVE records at schema 1.3.0, published by the independent AVE project
-([aveproject/ave](https://github.com/aveproject/ave),
+The gate targets AVE records at schema 1.3.0, published by AVE, a separate project, also
+maintained by the founder of Bawbel ([aveproject/ave](https://github.com/aveproject/ave),
 `schema/ave-record-1.3.0.schema.json`). The gate does not define or extend the AVE schema.
 Record content and the schema belong to AVE; this section states what the gate reads and
 where gate-specific policy lives. No module under `src/` reads an AVE record today:

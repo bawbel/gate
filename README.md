@@ -795,9 +795,12 @@ the model's prompts or replies.
 
 ## Related projects
 
-- [AVE](https://aveproject.org) - the behavioral vulnerability classification
-  standard bawbel-gate enforces against (`bawbel-gate harden --ave`), an independent
-  project ([aveproject/ave](https://github.com/aveproject/ave)).
+- [AVE](https://aveproject.org): AVE is an open classification of agent attack behavior. It was
+  started by the founder of Bawbel, who
+  [still maintains it](https://github.com/aveproject/ave/blob/main/GOVERNANCE.md). It has its own
+  repository and rules, and any tool can use it. bawbel-gate enforces against it
+  (`bawbel-gate harden --ave`). The repository is
+  [aveproject/ave](https://github.com/aveproject/ave).
 - [bawbel-scanner](https://pypi.org/project/bawbel-scanner/) - static detection
   for agent codebases, MCP configs, and server cards.
 - PiranhaDB - the queryable AVE corpus API. No public endpoint yet.
