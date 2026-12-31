@@ -49,7 +49,7 @@ run in this report.
 | `SESSION_START` | `manifest_hashes` | map of upstream server name to the digest of the manifest as loaded | run |
 | `CALL_DECIDED` | `server`, `tool` | the upstream's label from `gate.yaml` and the bare tool name | run |
 | `CALL_DECIDED` | `effect` | `allow`, `approve` or `deny` | run |
-| `CALL_DECIDED` | `reason` | for example `resolved`, `no_grant`, `trifecta_third_leg`, `approval_denied`, `approval_timeout` | run |
+| `CALL_DECIDED` | `reason` | for example `resolved`, `no_grant`, `trifecta_third_leg`, `approval_denied`, `approval_timeout`, `approval_unavailable` | run |
 | `CALL_DECIDED` | `taint` | the provenance classes in the session when the call was decided | run |
 | `CALL_DECIDED` | `args_sha256` | hash of the call's arguments | run |
 | `CALL_DECIDED` | `manifest_sha256` | digest of the manifest that decided the call, or null if none | run |
@@ -81,7 +81,7 @@ field or an event does not exist.
 | Q1 | Which agent called which tool? | the upstream and the tool: `server`, `tool` | none | which agent: no agent identity member exists. The gate reads no caller identity |
 | Q2 | Under which approved manifest was the call decided? | the manifest digest: `manifest_sha256` per call, `manifest_hashes` per session | the manifest's content, if the Hub kept manifests by digest. It keeps none | that the manifest was approved or reviewed: no record or manifest field says so |
 | Q3 | What was decided, and why? | `effect`, `reason`, `ave`, and the session's `taint` | none | which grant or rule matched: no rule id is written |
-| Q4 | Who approved it, and when? | that approval was needed and its outcome: `effect: approve`, or `deny` with `approval_denied` or `approval_timeout` | none | who approved. When it was asked: `ts` marks the decision, after the approval wait (since #229; before it, the end of the call). The cause of a refused approval is dropped from the record (#158) |
+| Q4 | Who approved it, and when? | that approval was needed and its outcome: `effect: approve`, or `deny` with `approval_denied`, `approval_timeout` or `approval_unavailable` | none | who approved. When it was asked: `ts` marks the decision, after the approval wait (since #229; before it, the end of the call). The cause of a refused approval is dropped from the record (#158) |
 | Q5 | What was denied? | every denied call: `effect: deny`, `reason`, `server`, `tool`, `session`, `ts` | the Hub counts denies per gate and holds the records | the arguments of a denied call: only `args_sha256` |
 | Q6 | When did scope change, and who changed it? | not in a single log | whether the digest changed: compare `manifest_hashes` between two sessions of one gate. The Hub holds the records, with no query to do it | when it changed, who changed it, and what it changed to: no event records a change. A tool schema change is `DRIFT_DETECTED`, with two digests only |
 | Q7 | Which human or service principal was it acting for? | none | none | no principal member exists. `SESSION_CLEAR` has `operator: cli`, a constant |
@@ -102,7 +102,7 @@ investigation. It says nothing about liability, responsibility or law.
 | I2 | Which human or service principal owned it? | none | none | no principal member | Q7 |
 | I3 | Who authorized the capability? | that a grant was in force: the manifest digest on the call | what was granted: the manifest content, keyed by that digest. The Hub keeps none | who wrote or approved the grant: the manifest schema has no owner or reviewer field, and no event records a change | new |
 | I4 | Which policy was active, by version or digest? | the manifest digest | the content by digest | a policy version, a rule id, a digest of `gate.yaml` | Q2, Q3 |
-| I5 | Was human approval required, requested, obtained? | for a granted call, `effect: approve` after a prompt. For a refused or timed-out one, `deny` with `approval_denied` or `approval_timeout` | none | "requested" as a separate fact: no approval event is written. By whom: no approver member. The cause of a refusal is dropped (#158) | Q4 |
+| I5 | Was human approval required, requested, obtained? | for a granted call, `effect: approve` after a prompt. For a refused or timed-out one, `deny` with `approval_denied`, `approval_timeout` or `approval_unavailable` | none | "requested" as a separate fact: no approval event is written. By whom: no approver member. The cause of a refusal is dropped (#158) | Q4 |
 | I6 | Did the gate allow or deny the call? | `effect`, `reason` | none | none | Q3, Q5 |
 | I7 | Which downstream system executed it? | the upstream the call was forwarded to, for an allowed or approved call: `server`, a label from `gate.yaml` | none | what the downstream system did, and whether the call succeeded: no result is recorded, because `RESPONSE_RECEIVED` is defined and never written. The label is not a verified identity of the system | new |
 | I8 | Was the configuration or manifest changed recently? | none | compare `manifest_hashes` between sessions | when, by whom and to what. Any change to `gate.yaml` | Q6 |

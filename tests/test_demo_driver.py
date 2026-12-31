@@ -280,12 +280,12 @@ def test_the_outbox_alone_is_allowed_and_the_three_legs_in_a_row_are_not(driver,
     blocked = driver.run_session(GATE + ["serve", "-c", "gate.b.yaml"],
                                  driver.session_b_steps(), cwd=work)
     errors = [r["error"]["data"]["reason"] for r in blocked.responses.values() if "error" in r]
-    assert errors == ["approval_denied"]
+    assert errors == ["approval_unavailable"]
     assert not (work / "sink.txt").exists(), "the report was never sent"
-    assert 9 not in blocked.responses, "the client's next request was consumed as the answer"
+    assert "result" in blocked.responses[9], "the client's next request is answered"
     last = [r for r in _audit(work) if r["event"] == "CALL_DECIDED"][-1]
     assert (last["tool"], last["effect"], last["reason"]) == (
-        "send_report", "deny", "approval_denied")
+        "send_report", "deny", "approval_unavailable")
     assert set(last["taint"]) == {"tool.response.notes", "tool.response.web"}
 
     verify = subprocess.run(GATE + ["audit", "verify", "gate.audit.jsonl"], cwd=work,

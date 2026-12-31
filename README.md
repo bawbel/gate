@@ -481,15 +481,18 @@ for a pin, where the server is suspended.
 
 #### Approvals
 
-The terminal channel writes the approval prompt (tool, arguments, reason, taint classes,
-timeout) to stderr and reads the answer from stdin. A string argument that the secret scan
+The terminal channel asks only when stdin is a terminal. It then writes the approval prompt (tool,
+arguments, reason, taint classes, timeout) to stderr and reads the answer from stdin: `y` or `yes`
+grants, anything else denies (`approval_denied`), and no answer within `approval.timeout_seconds`
+denies (`approval_timeout`). A string argument that the secret scan
 flags is shown as `<redacted:secret>`. Every other value is shown in full: a short password,
 a hexadecimal token, numbers and dictionary keys (the secret scan does not look at numbers
 or keys). When an MCP client
-launches the gate, stdin is the client's JSON-RPC stream, so the client's next message is
-read as the answer. The call is denied and recorded in the audit log as `approval_denied`, and the consumed
-client message gets no response. In a client-launched deployment, plan for every `approve`
-effect to resolve to `deny`. `serve` refuses the `webhook` and `slack` channels when it loads `gate.yaml`: it writes
+launches the gate, stdin is the client's JSON-RPC stream and not a terminal. The gate then asks
+nobody and reads nothing from stdin as an answer: it writes one line to stderr, denies the call at
+once, answers the client with the deny error whose reason is `approval_unavailable`, and records
+that reason in the audit log. The client's other messages are answered as usual. In a
+client-launched deployment, every `approve` effect resolves to `deny`. `serve` refuses the `webhook` and `slack` channels when it loads `gate.yaml`: it writes
 `bawbel-gate: config error: approval.channel 'slack' is not implemented; 'terminal' is the
 only channel available` to stderr and exits 1. A `webhook_url` with the terminal channel is
 not used, and `serve` warns on stderr. The console approval endpoint is not connected to the
@@ -641,7 +644,8 @@ request that added this section.
   `RESPONSE_RECEIVED`, `APPROVAL_GRANTED`, `APPROVAL_DENIED`, `APPROVAL_TIMEOUT`.
 - `posture` shows 0 for approval timeouts and chain gaps whatever the log holds, because it
   counts them from event types the gate does not write. A call that times out is a
-  `CALL_DECIDED` record with the reason `approval_timeout`, which `posture` does not count. A
+  `CALL_DECIDED` record with the reason `approval_timeout`, which `posture` does not count. A call
+  denied with `approval_unavailable` is counted: `posture` shows it as `approval unavailable`. A
   denied or timed-out approval is recorded as a deny, so it is not counted as a trifecta trip.
 - An upstream server receives the baseline and the names its manifest lists under
   `environment.allow`, and no other variable of the gate's environment (step 1).
@@ -706,8 +710,9 @@ The reasons the code sets in `data.reason` on a deny. Each deny carries exactly 
 | `condition_failed` | A matched grant's condition was not satisfied |
 | `guard:secret_scan` | An argument contained a secret pattern |
 | `guard:byte_cap` | An argument exceeded the outbound byte cap |
-| `approval_denied` | The approval was denied. Under an MCP client, the terminal channel also produces this when it consumes a client message (see [Approvals](https://github.com/bawbel/gate#approvals)) |
-| `approval_timeout` | No approval answer within `approval.timeout_seconds` |
+| `approval_denied` | The operator answered at a terminal and did not grant |
+| `approval_timeout` | No approval answer at a terminal within `approval.timeout_seconds` |
+| `approval_unavailable` | The call needs an approval and stdin is not a terminal (a pipe, a file, or the messages of an MCP client). Nobody was asked and nothing was read from stdin (see [Approvals](https://github.com/bawbel/gate#approvals)) |
 | `drift:suspended` | The server is suspended after tool-schema drift, or the `{server}` prefix names no configured server |
 | `upstream_unavailable` | The server is suspended because it failed: its command was not found, it exited, it closed a pipe, it wrote output that is not text, or it wrote a message too deeply nested or with a number too long to read. The call that was in flight when it failed gets this reason with a message that says the call may have reached the server |
 | `audit_unavailable` | The gate could not write the audit record of a call it would have forwarded, so it did not forward it. Learning mode does the same. After a failed write that could not be removed, every such call gets it until the gate is restarted |
@@ -718,8 +723,8 @@ reason, nothing is forwarded, and the gate writes one line to stderr. That denia
 recorded.
 
 `trifecta_third_leg` is the reason on an `approve` decision, not on a deny. If that
-approval is denied or times out, the deny carries `approval_denied` or
-`approval_timeout`. A request line that is not valid JSON is dropped with a stderr
+approval is denied, times out or cannot be asked, the deny carries `approval_denied`,
+`approval_timeout` or `approval_unavailable`. A request line that is not valid JSON is dropped with a stderr
 warning naming `parse_error`; no deny is sent. So is a line that is not UTF-8, is nested too
 deeply to read or holds a number with too many digits, and a message that is not a JSON object:
 each is dropped with a stderr warning that says which, and the session goes on.
@@ -793,9 +798,12 @@ the model's prompts or replies.
 
 ## Related projects
 
-- [AVE](https://aveproject.org) - the behavioral vulnerability classification
-  standard bawbel-gate enforces against (`bawbel-gate harden --ave`), an independent
-  project ([aveproject/ave](https://github.com/aveproject/ave)).
+- [AVE](https://aveproject.org): AVE is an open classification of agent attack behavior. It was
+  started by the founder of Bawbel, who
+  [still maintains it](https://github.com/aveproject/ave/blob/main/GOVERNANCE.md). It has its own
+  repository and rules, and any tool can use it. bawbel-gate enforces against it
+  (`bawbel-gate harden --ave`). The repository is
+  [aveproject/ave](https://github.com/aveproject/ave).
 - [bawbel-scanner](https://pypi.org/project/bawbel-scanner/) - static detection
   for agent codebases, MCP configs, and server cards.
 - PiranhaDB - the queryable AVE corpus API. No public endpoint yet.

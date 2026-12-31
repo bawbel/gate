@@ -918,6 +918,18 @@ Mechanisms that keep approvals rare and meaningful:
 - Duplicate-call collapsing: an identical call (same tool, same canonical args) within
   the same task scope reuses the prior grant for `approve`-level effects.
 
+**Without a terminal.** The terminal channel asks only when standard input is a terminal. If it
+is not (a pipe, a file, or the stream of messages that an MCP client sends), the gate asks
+nobody and reads nothing from standard input as an answer. It denies the call at once, writes
+one line to standard error, answers the host with the deny error that carries the reason
+`approval_unavailable`, and records `CALL_DECIDED` with `effect: deny` and that reason. Every
+other message is answered as it would be. No input that is not a terminal can grant an approval.
+
+When standard input is a terminal, nothing changes for the person at it: the prompt is written to
+standard error, `y` or `yes` grants, anything else denies with `approval_denied`, and no answer
+within `approval.timeout_seconds` denies with `approval_timeout`. The answer is read from the same
+buffer as the messages of the host.
+
 **Learning mode** is the manifest cold-start answer and the primary onboarding path:
 
 ```
@@ -1284,8 +1296,8 @@ GATE-90 ([#345](https://github.com/bawbel/gate/issues/345)) adds `gate_version` 
 
 ## 9. AVE records: schema 1.3.0
 
-The gate targets AVE records at schema 1.3.0, published by the independent AVE project
-([aveproject/ave](https://github.com/aveproject/ave),
+The gate targets AVE records at schema 1.3.0, published by AVE, a separate project, also
+maintained by the founder of Bawbel ([aveproject/ave](https://github.com/aveproject/ave),
 `schema/ave-record-1.3.0.schema.json`). The gate does not define or extend the AVE schema.
 Record content and the schema belong to AVE; this section states what the gate reads and
 where gate-specific policy lives. No module under `src/` reads an AVE record today:
