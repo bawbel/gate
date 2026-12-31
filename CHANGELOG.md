@@ -100,6 +100,15 @@ itemized here; this file picks up from that baseline.
   allowed and wrote an observation of it, while enforcement denied it. Learning mode now answers
   `-32031` with the reason `drift:suspended`, records the denial, and sends the server nothing
   after its `initialize`: not the call, and no observation of it.
+- **Behaviour change:** a call that needs approval is denied at once, with the new reason
+  `approval_unavailable`, when standard input is not a terminal (#408, DESIGN.md 7.5). The gate
+  asks nobody, reads nothing from standard input as an answer and writes one line to stderr. Under
+  an MCP client standard input is the client's stream of messages, and the answer used to be read
+  from it: the client's next message was read as the answer, and when the client sent several
+  messages in one write, the ones that had already arrived behind the call were lost too. Every
+  message is answered now. On a terminal the prompt and the answers are as before, and the answer
+  is read from the same buffer as the messages. `posture` counts the new reason. The commands in
+  `docs/MANUAL-TEST.md` and `scripts/manual_test.sh` that piped `y` to the gate use a pseudo-terminal.
 
 ## [0.2.0rc2] - 2026-12-26
 

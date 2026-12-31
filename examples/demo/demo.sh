@@ -71,10 +71,10 @@ show python3 driver.py control
 show cat sink.txt
 rm -f sink.txt
 say "Session B: read private notes, fetch untrusted text, then send a report. Three stub servers."
-say "Under an MCP client the terminal approval prompt cannot be answered (README, Approvals):"
-say "an approve resolves to deny. The driver sends the client's next request at once, as a client does."
+say "Under an MCP client standard input is not a terminal, so nobody can be asked (README, Approvals):"
+say "an approve is denied at once, with approval_unavailable. The driver sends the next request at once."
 show python3 driver.py b
-say "The prompt text says 'denied by operator'. No person was asked: the client's next request was consumed."
+say "No prompt was shown and nothing was read as an answer: the client's next request is answered."
 show_sh 'test -e sink.txt && echo "sink.txt exists" || echo "sink.txt does not exist: nothing was sent"'
 show python3 driver.py records gate.audit.jsonl 4
 
@@ -88,7 +88,7 @@ cat <<'TEXT'
 - Four calls through the gate under a manifest that allows one tool, each one recorded.
 - A tool description changing after call 3: the gate's second tools/list still shows the text it
   took at session start, call 4 goes through, and no DRIFT_DETECTED record is written.
-- The outbox tool allowed on its own, then stopped with approval_denied after private data and
+- The outbox tool allowed on its own, then stopped with approval_unavailable after private data and
   untrusted text, and nothing written to sink.txt.
 - audit verify passing over the log of all three sessions.
 TEXT

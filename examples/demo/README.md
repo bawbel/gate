@@ -30,7 +30,7 @@ screen is relative.
 | 1 | `bawbel scan stub-server.json` | the scanner's real result for the file that lists the three stubs' tools. At the version this was written against it reports no findings |
 | 2 | `gate.a.yaml`: the gate with one stub server (`notes`) and a manifest that allows one tool | calls go through, and each is recorded |
 | 3 | the same session, a description change after call 3 | see the next section |
-| 4 | `gate.b.yaml`: three stubs, one per leg (private data, untrusted text, send out) | the outbox tool alone is allowed. Read notes, then fetch the page, then send the report: the third call is denied with `approval_denied` and nothing is written to `sink.txt` |
+| 4 | `gate.b.yaml`: three stubs, one per leg (private data, untrusted text, send out) | the outbox tool alone is allowed. Read notes, then fetch the page, then send the report: the third call is denied with `approval_unavailable` and nothing is written to `sink.txt` |
 | 5 | `bawbel-gate audit verify gate.audit.jsonl` | `ok: 14 records, chain intact` for the three sessions |
 | last | text | what the demo does not show |
 
@@ -68,7 +68,7 @@ change with it.
 - Four calls through the gate under a manifest that allows one tool, each one recorded.
 - A tool description changing after call 3: the gate's second tools/list still shows the text it took at session start, call
   4 goes through, and no DRIFT_DETECTED record is written.
-- The outbox tool allowed on its own, then stopped with approval_denied after private data and untrusted text, and nothing
+- The outbox tool allowed on its own, then stopped with approval_unavailable after private data and untrusted text, and nothing
   written to sink.txt.
 - audit verify passing over the log of all three sessions.
 
