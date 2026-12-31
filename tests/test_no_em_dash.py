@@ -82,9 +82,16 @@ def test_the_learning_mode_banner_has_no_dash_character(tmp_path):
     assert not _has_dash(result.output)
 
 
+class _Terminal(io.TextIOWrapper):
+    """Standard input that is a terminal, over a pipe that the test never writes to."""
+
+    def isatty(self) -> bool:
+        return True
+
+
 def test_the_approval_timeout_message_has_no_dash_character(monkeypatch):
     read_end, write_end = os.pipe()
-    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(os.fdopen(read_end, "rb")))
+    monkeypatch.setattr(sys, "stdin", _Terminal(os.fdopen(read_end, "rb")))
     shown: list[str] = []
     try:
         outcome = approval.request_approval(
@@ -95,4 +102,20 @@ def test_the_approval_timeout_message_has_no_dash_character(monkeypatch):
         os.close(write_end)
     assert outcome == "approval_timeout"
     assert any("approval timeout" in text for text in shown), shown
+    assert not any(_has_dash(text) for text in shown), shown
+
+
+def test_the_approval_unavailable_message_has_no_dash_character(monkeypatch):
+    read_end, write_end = os.pipe()
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(os.fdopen(read_end, "rb")))
+    shown: list[str] = []
+    try:
+        outcome = approval.request_approval(
+            "send_report", {}, {"tool.response.x"}, "trifecta_third_leg", [],
+            timeout_s=0.2, output_fn=shown.append,
+        )
+    finally:
+        os.close(write_end)
+    assert outcome == "approval_unavailable"
+    assert any("approval unavailable" in text for text in shown), shown
     assert not any(_has_dash(text) for text in shown), shown

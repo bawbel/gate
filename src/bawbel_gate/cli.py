@@ -52,6 +52,7 @@ def serve(
 ) -> None:
     """Start the gate proxy (or in learning mode, a transparent recorder)."""
     from bawbel_gate.mux.config import load_config, ConfigError
+    from bawbel_gate.mux.transport import use_utf8
     if keep_values and not learn_mode:
         click.echo("bawbel-gate: --keep-argument-values needs --learn", err=True)
         sys.exit(2)
@@ -62,6 +63,7 @@ def serve(
         sys.exit(1)
 
     console_state = _start_console_server(console_addr, cfg) if console_addr is not None else None
+    use_utf8(sys.stdout)  # MCP requires UTF-8; the codec of the process may not be (DESIGN.md 3.3)
 
     # stdout is the JSON-RPC channel of an MCP stdio server. The banner goes to stderr.
     if learn_mode:
@@ -126,25 +128,52 @@ def _warn_if_argument_text(obs: Path) -> None:
 
 def _run_learn_serve(cfg, console_state, keep_values=False) -> None:  # type: ignore[no-untyped-def]
     """Transparent proxy with learning recorder. See DESIGN.md 7.5, mux/proxy.py."""
-    from bawbel_gate.mux.proxy import run_learn
+    from bawbel_gate.mux.proxy import SessionNotStarted, run_learn
+    from bawbel_gate.mux.transport import HostSpeaksHttp2
     from bawbel_gate.policy.manifest import ManifestError
     try:
         run_learn(cfg, console_state=console_state, keep_argument_values=keep_values)
     except KeyboardInterrupt:
         click.echo("bawbel-gate: stopped", err=True)
+    except HostSpeaksHttp2:
+        _refuse_http2_host()
+    except SessionNotStarted as exc:
+        _refuse_to_start(exc)
     except ManifestError as exc:
         click.echo(f"bawbel-gate: manifest error: {exc}", err=True)
         sys.exit(1)
 
 
+def _refuse_to_start(exc: Exception) -> None:
+    """DESIGN.md 8.6, rule 4: SESSION_START could not be written, so no session was started. One
+    stderr line that names the reason, no stdout, status 1."""
+    click.echo(f"bawbel-gate: no session was started: {exc}", err=True)
+    sys.exit(1)
+
+
+def _refuse_http2_host() -> None:
+    """DESIGN.md 3.3, "A host that speaks HTTP/2": one stderr line, no stdout, status 1."""
+    click.echo(
+        "bawbel-gate: this client needs MCP over HTTP/2, which this version of the gate does not "
+        "support",
+        err=True,
+    )
+    sys.exit(1)
+
+
 def _run_enforce_serve(cfg, console_state) -> None:  # type: ignore[no-untyped-def]
     """Full enforcement proxy. See DESIGN.md 3.3, 5.2, mux/proxy.py."""
-    from bawbel_gate.mux.proxy import run_enforce
+    from bawbel_gate.mux.proxy import SessionNotStarted, run_enforce
+    from bawbel_gate.mux.transport import HostSpeaksHttp2
     from bawbel_gate.policy.manifest import ManifestError
     try:
         run_enforce(cfg, console_state=console_state)
     except KeyboardInterrupt:
         click.echo("bawbel-gate: stopped", err=True)
+    except HostSpeaksHttp2:
+        _refuse_http2_host()
+    except SessionNotStarted as exc:
+        _refuse_to_start(exc)
     except ManifestError as exc:
         click.echo(f"bawbel-gate: manifest error: {exc}", err=True)
         sys.exit(1)
@@ -240,6 +269,7 @@ def audit_tail(file: Path, follow: bool, lines: int) -> None:
 def clear_session(session: str, confirm: bool, audit_log: Path) -> None:
     """Reset taint for a session (operator action, audited). See DESIGN.md 6.1."""
     import datetime
+    from bawbel_gate.audit.errors import AuditUnavailable
     from bawbel_gate.audit.writer import AuditWriter
     from bawbel_gate._const import EVENT_SESSION_CLEAR
 
@@ -249,12 +279,16 @@ def clear_session(session: str, confirm: bool, audit_log: Path) -> None:
 
     ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
     writer = AuditWriter.from_existing(audit_log)
-    record_hash = writer.append({
-        "ts": ts,
-        "event": EVENT_SESSION_CLEAR,
-        "session": session,
-        "operator": "cli",
-    })
+    try:
+        record_hash = writer.append({
+            "ts": ts,
+            "event": EVENT_SESSION_CLEAR,
+            "session": session,
+            "operator": "cli",
+        })
+    except AuditUnavailable as exc:  # DESIGN.md 8.6, rule 3: an error, and nothing is written
+        click.echo(f"bawbel-gate: SESSION_CLEAR was not written: {exc.describe()}", err=True)
+        sys.exit(1)
     click.echo(f"bawbel-gate: SESSION_CLEAR written for session {session}")
     click.echo(f"  audit record: {record_hash}")
     click.echo(f"  log: {audit_log}")

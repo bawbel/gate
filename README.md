@@ -4,6 +4,8 @@ Runtime enforcement for MCP agents. A deterministic proxy between the agent host
 MCP servers that enforces capability manifests, session taint, and a non-configurable
 rule-of-two trifecta invariant, with a hash-chained audit log.
 
+![Demo of bawbel-gate: an agent and its sub-agent make five tool calls. The gate allows two, denies three, and records each decision in a hash-chained log.](https://raw.githubusercontent.com/bawbel/gate/main/docs/images/gate-demo.gif)
+
 The gate does not read the model's prompts or replies. Every decision is made on structured
 JSON-RPC messages: the tool name, the argument values, the manifest, and the session taint.
 
@@ -14,7 +16,7 @@ configuration.
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/bawbel/gate/blob/main/LICENSE)
 [![PyPI](https://img.shields.io/pypi/v/bawbel-gate)](https://pypi.org/project/bawbel-gate/)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://github.com/bawbel/gate/blob/main/pyproject.toml)
-[![Status](https://img.shields.io/badge/status-pre--release%20(0.2.0rc2)-orange)](https://github.com/bawbel/gate#status-020rc2-pre-release)
+[![Status](https://img.shields.io/badge/status-pre--release%20(0.2.0)-orange)](https://github.com/bawbel/gate#status-020-pre-release)
 [![CI](https://github.com/bawbel/gate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/bawbel/gate/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/bawbel/gate/badge)](https://scorecard.dev/viewer/?uri=github.com/bawbel/gate)
 [![Security Policy](https://img.shields.io/badge/security-policy-blue)](https://github.com/bawbel/gate/blob/main/SECURITY.md)
@@ -23,10 +25,9 @@ configuration.
 
 ```bash
 pipx install bawbel-gate
-pipx install bawbel-gate==0.2.0rc2   # the 0.2.0rc2 release candidate
+pipx install bawbel-gate==0.2.0      # exactly this version
 uv tool install bawbel-gate          # an alternative to pipx
 pip install bawbel-gate              # inside a virtualenv
-pip install --pre bawbel-gate        # the 0.2.0rc2 release candidate, inside a virtualenv
 
 bawbel-gate serve --config gate.yaml --learn         # observe, enforce nothing
 bawbel-gate learn synthesize --out manifests/draft/  # draft manifests
@@ -41,7 +42,7 @@ what is not supported yet; [Commands](https://github.com/bawbel/gate#commands) l
 If you try it on your own setup, the [first-run report](https://github.com/bawbel/gate/issues/new?template=first-run-report.yml)
 form asks which step you reached and how long it took. Nothing is collected beyond what you type into it.
 
-## Status: 0.2.0rc2 (pre-release)
+## Status: 0.2.0 (pre-release)
 
 The enforcement core (policy engine, taint tracking, trifecta invariant, audit chain),
 integrity pinning, learning mode, and the embedded console are implemented. The bawbel-hub
@@ -129,8 +130,7 @@ bawbel-gate --version
 `pip install` outside a virtualenv stops with `externally-managed-environment` (PEP 668) on a Python that is marked as
 externally managed, such as the system Python of Ubuntu 24.04.
 
-For the 0.2.0rc2 release candidate: `pipx install bawbel-gate==0.2.0rc2`, or `pip install --pre bawbel-gate` inside a
-virtualenv.
+To install exactly this version, use `pipx install bawbel-gate==0.2.0`.
 
 The MCP client config in step 2 starts `bawbel-gate` by name, so the client needs `bawbel-gate` on its `PATH`. pipx and
 uv put it in a bin directory of their own; if the tool says that directory is not on `PATH`, run `pipx ensurepath` or
@@ -344,7 +344,7 @@ What a draft contains, and what to review:
 
 | Draft content | Review |
 |---|---|
-| `allow` for each observed tool, `approve` for tool names that look like writes | Remove grants the agent should not have |
+| `allow` for a tool whose name has a read word (`get`, `list`, `read`, `search`, `find`, `fetch`, `view`, `show`, `describe`, `count`) and no word for a change; `approve` for every other tool, with a comment above the grant that says why (DESIGN.md 7.5) | Check each `allow`: the rule reads the name, and a tool with a read name can still change things. Remove grants the agent should not have |
 | A `pattern` of `EDIT-ME-NO-VALUE-MATCHES` for each string argument, with a comment that names the observed shape | Replace each placeholder with the values the argument may take. Only the placeholder text itself matches it |
 | Wildcard `"*": deny` as the last grant | Keep it |
 | No `environment` member. A draft never has one, and the banner and the notes say so | Copy `environment.allow` from the manifest the draft replaces. Without it the server starts with the baseline only (step 1) |
@@ -483,15 +483,18 @@ for a pin, where the server is suspended.
 
 #### Approvals
 
-The terminal channel writes the approval prompt (tool, arguments, reason, taint classes,
-timeout) to stderr and reads the answer from stdin. A string argument that the secret scan
+The terminal channel asks only when stdin is a terminal. It then writes the approval prompt (tool,
+arguments, reason, taint classes, timeout) to stderr and reads the answer from stdin: `y` or `yes`
+grants, anything else denies (`approval_denied`), and no answer within `approval.timeout_seconds`
+denies (`approval_timeout`). A string argument that the secret scan
 flags is shown as `<redacted:secret>`. Every other value is shown in full: a short password,
 a hexadecimal token, numbers and dictionary keys (the secret scan does not look at numbers
 or keys). When an MCP client
-launches the gate, stdin is the client's JSON-RPC stream, so the client's next message is
-read as the answer. The call is denied and recorded in the audit log as `approval_denied`, and the consumed
-client message gets no response. In a client-launched deployment, plan for every `approve`
-effect to resolve to `deny`. `serve` refuses the `webhook` and `slack` channels when it loads `gate.yaml`: it writes
+launches the gate, stdin is the client's JSON-RPC stream and not a terminal. The gate then asks
+nobody and reads nothing from stdin as an answer: it writes one line to stderr, denies the call at
+once, answers the client with the deny error whose reason is `approval_unavailable`, and records
+that reason in the audit log. The client's other messages are answered as usual. In a
+client-launched deployment, every `approve` effect resolves to `deny`. `serve` refuses the `webhook` and `slack` channels when it loads `gate.yaml`: it writes
 `bawbel-gate: config error: approval.channel 'slack' is not implemented; 'terminal' is the
 only channel available` to stderr and exits 1. A `webhook_url` with the terminal channel is
 not used, and `serve` warns on stderr. The console approval endpoint is not connected to the
@@ -613,11 +616,27 @@ request that added this section.
   `fsync`. A write that fails halfway is removed, so the file holds only complete records. If it
   cannot be removed, the gate writes no further record until it is restarted, and every call it
   would forward is denied. A file that ends in a partial line when the gate starts is not
-  repaired: the first record the gate writes is appended to that line.
+  repaired and is not appended to: the gate starts no session and exits with status 1. A gate
+  that is running when another process leaves a partial line denies every call it would forward,
+  until a person cuts the incomplete bytes off.
+- Two gates, or a gate and `bawbel-gate clear`, can write one `audit_log`. Each append takes an
+  exclusive lock on `<audit_log>.lock`, waits for it for at most 2 seconds, reads the last record
+  of the log again and writes after it. If the lock is not free in time, the call is denied with
+  `audit_unavailable` and the gate goes on; at the start, the gate starts no session and exits with
+  status 1. The log and its lock file must be on a local disk of the machine that runs the gates:
+  network file systems, folders that a sync client copies and gates on different machines are not
+  supported, and the gate does not detect them. Every gate that writes one log must be this
+  version: a gate from before takes no lock and can still fork the chain. A log that two gates
+  share cannot be sent to the Hub yet, because the Hub reader refuses the gaps in `seq` that two
+  sessions in one log leave.
 - The gate sets no time limit on an upstream. A server that reads a call and never answers holds
   the gate: in a check with a stand-in server that sleeps, a call to another server sent after it
   was not answered after 8 seconds.
 - `audit verify` accepts a gap in `seq`: records numbered 1, 2 and 8 verify as an intact chain.
+- A new session starts without the taint of the last one. Taint lives in the memory of one gate
+  process, and at start the gate reads only the chain head from the audit log. Something that a
+  tool response stored in one session (a file, a note, a memory entry) is not tainted when a later
+  session starts. `tests/replay/test_session_starts_clean.py` records this (DESIGN.md 10).
 - A tool description that changes during a session is not re-checked. The gate takes each
   server's `tools/list` once, at session start, answers every later `tools/list` from that
   list, and writes no `DRIFT_DETECTED` record for a change during a session.
@@ -627,14 +646,23 @@ request that added this section.
   `RESPONSE_RECEIVED`, `APPROVAL_GRANTED`, `APPROVAL_DENIED`, `APPROVAL_TIMEOUT`.
 - `posture` shows 0 for approval timeouts and chain gaps whatever the log holds, because it
   counts them from event types the gate does not write. A call that times out is a
-  `CALL_DECIDED` record with the reason `approval_timeout`, which `posture` does not count. A
+  `CALL_DECIDED` record with the reason `approval_timeout`, which `posture` does not count. A call
+  denied with `approval_unavailable` is counted: `posture` shows it as `approval unavailable`. A
   denied or timed-out approval is recorded as a deny, so it is not counted as a trifecta trip.
+- On a terminal, the first line typed after an approval has timed out is lost: the gate does not
+  answer it. In a check on a pseudo-terminal, three requests sent after the timeout got two
+  answers.
 - An upstream server receives the baseline and the names its manifest lists under
   `environment.allow`, and no other variable of the gate's environment (step 1).
 - The gate does not sandbox the servers it starts: each runs as a child process with the gate's files and
   network. Only its environment is limited (step 1).
 - The gate governs tool calls. A server's startup code runs with the user's rights and is not
   sandboxed: scan and review a server before you add it to `gate.yaml`, or run it isolated.
+- The gate advertises MCP 2025-06-18 and reads and writes newline-delimited JSON-RPC on standard
+  input and output, and no other framing. A client whose first line is the HTTP/2 connection
+  preface (`PRI * HTTP/2.0`) gets exit status 1, and the last stderr line says it needs MCP over
+  HTTP/2. A server that answers `initialize` with `-32022` is suspended with a line that names
+  the versions it lists: the gate does not retry with another version.
 - Do not use `--console` under an MCP client: it writes the console URL line to stdout, the
   JSON-RPC channel.
 - Argument text: the audit log holds the unsalted hash only, the approval prompt shows values
@@ -687,20 +715,24 @@ The reasons the code sets in `data.reason` on a deny. Each deny carries exactly 
 | `condition_failed` | A matched grant's condition was not satisfied |
 | `guard:secret_scan` | An argument contained a secret pattern |
 | `guard:byte_cap` | An argument exceeded the outbound byte cap |
-| `approval_denied` | The approval was denied. Under an MCP client, the terminal channel also produces this when it consumes a client message (see [Approvals](https://github.com/bawbel/gate#approvals)) |
-| `approval_timeout` | No approval answer within `approval.timeout_seconds` |
+| `approval_denied` | The operator answered at a terminal and did not grant |
+| `approval_timeout` | No approval answer at a terminal within `approval.timeout_seconds` |
+| `approval_unavailable` | The call needs an approval and stdin is not a terminal (a pipe, a file, or the messages of an MCP client). Nobody was asked and nothing was read from stdin (see [Approvals](https://github.com/bawbel/gate#approvals)) |
 | `drift:suspended` | The server is suspended after tool-schema drift, or the `{server}` prefix names no configured server |
 | `upstream_unavailable` | The server is suspended because it failed: its command was not found, it exited, it closed a pipe, it wrote output that is not text, or it wrote a message too deeply nested or with a number too long to read. The call that was in flight when it failed gets this reason with a message that says the call may have reached the server |
 | `audit_unavailable` | The gate could not write the audit record of a call it would have forwarded, so it did not forward it. Learning mode does the same. After a failed write that could not be removed, every such call gets it until the gate is restarted |
+| `invalid_params` | A `tools/call` the gate cannot decide: its `params` are not an object, its `name` is not a string, its `arguments` are present and not an object, a string in the name or the arguments is not text (a lone surrogate), or, in enforcement, the arguments are nested too deeply for the argument guard to walk. The host gets the code `-32602`, not `-32031`. Nothing is forwarded, and the denial is recorded. Learning mode answers the same way. A `tools/call` with no `id` cannot be answered: it is dropped with a stderr warning and recorded with this reason |
 
 If the audit record of a call that the gate denies cannot be written, the denial keeps its own
 reason, nothing is forwarded, and the gate writes one line to stderr. That denial is not
 recorded.
 
 `trifecta_third_leg` is the reason on an `approve` decision, not on a deny. If that
-approval is denied or times out, the deny carries `approval_denied` or
-`approval_timeout`. A request line that is not valid JSON is dropped with a stderr
-warning naming `parse_error`; no deny is sent.
+approval is denied, times out or cannot be asked, the deny carries `approval_denied`,
+`approval_timeout` or `approval_unavailable`. A request line that is not valid JSON is dropped with a stderr
+warning naming `parse_error`; no deny is sent. So is a line that is not UTF-8, is nested too
+deeply to read or holds a number with too many digits, and a message that is not a JSON object:
+each is dropped with a stderr warning that says which, and the session goes on.
 
 ## Alertable events
 
@@ -771,9 +803,12 @@ the model's prompts or replies.
 
 ## Related projects
 
-- [AVE](https://aveproject.org) - the behavioral vulnerability classification
-  standard bawbel-gate enforces against (`bawbel-gate harden --ave`), an independent
-  project ([aveproject/ave](https://github.com/aveproject/ave)).
+- [AVE](https://aveproject.org): AVE is an open classification of agent attack behavior. It was
+  started by the founder of Bawbel, who
+  [still maintains it](https://github.com/aveproject/ave/blob/main/GOVERNANCE.md). It has its own
+  repository and rules, and any tool can use it. bawbel-gate enforces against it
+  (`bawbel-gate harden --ave`). The repository is
+  [aveproject/ave](https://github.com/aveproject/ave).
 - [bawbel-scanner](https://pypi.org/project/bawbel-scanner/) - static detection
   for agent codebases, MCP configs, and server cards.
 - PiranhaDB - the queryable AVE corpus API. No public endpoint yet.

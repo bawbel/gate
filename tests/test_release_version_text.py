@@ -14,9 +14,11 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 README = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
 CHANGELOG = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
 TRY_IT = (REPO_ROOT / "docs" / "TRY-IT.md").read_text(encoding="utf-8")
+SECURITY = (REPO_ROOT / "SECURITY.md").read_text(encoding="utf-8")
 INIT = (REPO_ROOT / "src" / "bawbel_gate" / "__init__.py").read_text(encoding="utf-8")
 
 VERSION = re.search(r'^__version__ = "([^"]+)"$', INIT, re.M).group(1)  # type: ignore[union-attr]
+SERIES = ".".join(VERSION.split(".")[:2])  # 0.2 for 0.2.0 and for 0.2.0rc2
 COMPARE = "https://github.com/bawbel/gate/compare"
 
 
@@ -68,3 +70,22 @@ def test_the_changelog_links_compare_each_version_with_the_one_before():
     previous = names[2]
     assert f"[Unreleased]: {COMPARE}/v{VERSION}...HEAD" in CHANGELOG
     assert f"[{VERSION}]: {COMPARE}/v{previous}...v{VERSION}" in CHANGELOG
+
+
+def test_the_try_it_page_says_which_release_series_it_targets():
+    assert f"**alpha software** ({SERIES}.x, pre-release)" in TRY_IT
+    assert f"- **Alpha.** {SERIES}.x, pre-release." in TRY_IT
+
+
+def test_the_try_it_page_says_what_bawbel_gate_version_prints():
+    shown = re.findall(r"^bawbel-gate, version (\S+)$", TRY_IT, re.M)
+    assert shown == [VERSION], shown
+    assert f"This page targets {VERSION}." in TRY_IT
+
+
+def test_the_try_it_page_names_the_version_it_targets():
+    assert f"**Which version this page targets.** `bawbel-gate` {VERSION}." in TRY_IT
+
+
+def test_the_security_policy_names_the_series_that_gets_fixes():
+    assert f"| Latest release ({SERIES}.x) | yes |" in SECURITY

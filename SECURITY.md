@@ -12,7 +12,8 @@ integrity pinning, learning mode, and the Console API (once shipped).
 
 **Out of scope, report to the relevant repo instead:**
 - AVE record content or the AVE schema: [aveproject/ave](https://github.com/aveproject/ave),
-  an independent project. Contact: aveproject.org@gmail.com.
+  a separate project, also maintained by the founder of Bawbel. Contact:
+  aveproject.org@gmail.com.
 - bawbel-scanner detection rules: [bawbel/scanner](https://github.com/bawbel/scanner).
 - PiranhaDB API availability or data correctness: the `piranha-api` repository.
 
@@ -134,7 +135,7 @@ will be updated at the 1.0 release.
 
 | Version | Supported |
 |---|---|
-| Latest release (0.1.x) | yes |
+| Latest release (0.2.x) | yes |
 | Earlier releases | no; upgrade to the latest release |
 | `main`, `develop` (unreleased) | best effort |
 

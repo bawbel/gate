@@ -54,6 +54,8 @@ TRIFECTA_LEGS: tuple[str, ...] = (
 # --- JSON-RPC error codes (see DESIGN.md 6.2) ---
 JSONRPC_DENY_CODE = -32031
 JSONRPC_METHOD_NOT_FOUND = -32601  # JSON-RPC 2.0 section 5.1; see DESIGN.md 3.3
+JSONRPC_INVALID_PARAMS = -32602  # JSON-RPC 2.0 section 5.1; DESIGN.md 3.3
+JSONRPC_UNSUPPORTED_PROTOCOL_VERSION = -32022  # MCP 2026-07-28, basic/versioning; DESIGN.md 3.3
 
 # --- MCP handshake (see DESIGN.md 3.3) ---
 MCP_PROTOCOL_VERSION = "2025-06-18"  # advertised to the host and sent to every upstream
@@ -71,9 +73,11 @@ REASON_GUARD_SECRET_SCAN = "guard:secret_scan"  # nosec B105 # noqa: S105 -- den
 REASON_GUARD_BYTE_CAP = "guard:byte_cap"
 REASON_APPROVAL_TIMEOUT = "approval_timeout"
 REASON_APPROVAL_DENIED = "approval_denied"
+REASON_APPROVAL_UNAVAILABLE = "approval_unavailable"  # DESIGN.md 7.5: standard input is no terminal
 REASON_DRIFT_SUSPENDED = "drift:suspended"
 REASON_PARSE_ERROR = "parse_error"
 REASON_AUDIT_UNAVAILABLE = "audit_unavailable"
+REASON_INVALID_PARAMS = "invalid_params"  # DESIGN.md 3.3, a call the gate cannot decide
 REASON_UPSTREAM_UNAVAILABLE = "upstream_unavailable"  # DESIGN.md 3.3, "An upstream that fails"
 
 # --- AVE record identifiers ---
@@ -86,6 +90,15 @@ TOOL_NS_SEP = "__"
 AUDIT_CHAIN_GENESIS = "sha256:" + "0" * 64  # prev for the first record
 AUDIT_HASH_PREFIX = "sha256:"
 ARGS_SHA256_DEFAULT = None  # args hashed, not stored, by default
+
+# --- Lock between processes that write one audit log (see DESIGN.md 8.6, "Two gates on one
+# audit file"). A constant and not a setting: no config member, flag or variable changes it. ---
+AUDIT_LOCK_WAIT_SECONDS = 2.0  # at most this long for the lock; then audit_unavailable
+AUDIT_LOCK_RETRY_SECONDS = 0.001  # between two tries for the lock
+AUDIT_LOCK_SUFFIX = ".lock"  # the lock file is <audit_log>.lock, beside the resolved log path
+AUDIT_LOCK_MODE = 0o600
+AUDIT_TAIL_BLOCK_BYTES = 4096  # the last record is read from the end of the log in blocks
+AUDIT_TAIL_MAX_BYTES = 1024 * 1024  # a last line longer than this is not read: audit_unavailable
 
 # --- Approval (see DESIGN.md 7.5) ---
 APPROVAL_TIMEOUT_DEFAULT_S = 120

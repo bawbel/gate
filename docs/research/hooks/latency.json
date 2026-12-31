@@ -1,0 +1,72 @@
+{
+  "client": "Claude Code 2.1.358",
+  "machine": {
+    "os": "Ubuntu 24.04.5 LTS",
+    "kernel": "6.8.0-155-generic",
+    "arch": "x86_64",
+    "cores": 8,
+    "python": "3.12.3"
+  },
+  "when": "2026-12-29 (UTC)",
+  "direct": {
+    "how": "the hook command run 20 times with the input of a Bash call on stdin, round-robin",
+    "variants": {
+      "system-python-empty": {
+        "runs": 20,
+        "median_ms": 9.2,
+        "max_ms": 10.6,
+        "min_ms": 8.5,
+        "first_ms": 9.5
+      },
+      "venv-python-empty": {
+        "runs": 20,
+        "median_ms": 11.6,
+        "max_ms": 13.7,
+        "min_ms": 11.0,
+        "first_ms": 11.8
+      },
+      "import-bawbel_gate.policy": {
+        "runs": 20,
+        "median_ms": 11.9,
+        "max_ms": 14.5,
+        "min_ms": 11.0,
+        "first_ms": 11.9
+      },
+      "import-policy.engine+manifest": {
+        "runs": 20,
+        "median_ms": 90.5,
+        "max_ms": 101.9,
+        "min_ms": 82.9,
+        "first_ms": 90.7
+      }
+    }
+  },
+  "in_client": {
+    "how": "20 sequential Bash calls in one `claude -p` session; milliseconds between the client's hook_started and hook_response events of each PreToolUse hook",
+    "variants": {
+      "system-python-empty": {
+        "calls": 20,
+        "median_ms": 10.0,
+        "max_ms": 15,
+        "min_ms": 9
+      },
+      "import-bawbel_gate.policy": {
+        "calls": 20,
+        "median_ms": 13.0,
+        "max_ms": 24,
+        "min_ms": 12
+      },
+      "import-policy.engine+manifest": {
+        "calls": 20,
+        "median_ms": 93.0,
+        "max_ms": 110,
+        "min_ms": 88
+      }
+    }
+  },
+  "not_measured": [
+    "a cold file cache",
+    "a hook that decides (reads a manifest, writes an audit line)",
+    "the rest of the client's own time around a call"
+  ]
+}

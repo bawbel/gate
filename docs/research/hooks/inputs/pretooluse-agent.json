@@ -1,0 +1,22 @@
+{
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "transcript_path": "<HOME>/.claude/projects/<PROJECT_SLUG>/00000000-0000-4000-8000-000000000001.jsonl",
+  "cwd": "<PROJECT_DIR>",
+  "prompt_id": "00000000-0000-4000-8000-000000000002",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+    "description": "Create marker via Bash",
+    "prompt": "Use your Bash tool to run exactly this command: touch marks/inputs-all5.sub\nRun it from the working directory <PROJECT_DIR>. Then reply with the word finished.",
+    "subagent_type": "general-purpose"
+  },
+  "tool_use_id": "toolu_EXAMPLE01"
+}

@@ -1,0 +1,23 @@
+schema: bawbel/capability-manifest/v1
+subject:
+  kind: mcp-server
+  name: probe
+  transport: stdio
+
+provenance_class: tool.response.probe
+instruction_authority: none
+
+trifecta:
+  private_data: false
+  untrusted_content: false
+  external_comms: false
+
+grants:
+  tools:
+    - name: echo
+      effect: allow
+    - name: "*"
+      effect: deny
+
+# No `environment` member, unlike tests/fixtures/handshake_probe.cap.yaml: a server of this
+# manifest that fails its handshake gets the second stderr line of DESIGN.md 3.4 point 8.

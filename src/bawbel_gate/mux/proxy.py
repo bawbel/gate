@@ -19,6 +19,8 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import itertools
+import json
+import re
 import subprocess  # nosec B404 # noqa: S404 -- only .wait()/.terminate(), spawn is transport.py
 import sys
 import time
@@ -27,7 +29,7 @@ from datetime import datetime, timezone
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
 from types import SimpleNamespace
-from typing import IO, Callable
+from typing import IO, Any, Callable
 
 from bawbel_gate._const import (
     ALERT_DRIFT_DETECTED,
@@ -39,11 +41,14 @@ from bawbel_gate._const import (
     EVENT_DRIFT_DETECTED,
     EVENT_SESSION_END,
     EVENT_SESSION_START,
+    JSONRPC_INVALID_PARAMS,
     JSONRPC_METHOD_NOT_FOUND,
+    JSONRPC_UNSUPPORTED_PROTOCOL_VERSION,
     MCP_PEER_NAME,
     MCP_META_PROTOCOL_VERSION, MCP_PROTOCOL_VERSION, MCP_STATELESS_PROTOCOL_VERSION,
     REASON_AUDIT_UNAVAILABLE,
     REASON_DRIFT_SUSPENDED,
+    REASON_INVALID_PARAMS,
     REASON_NO_GRANT,
     REASON_UPSTREAM_UNAVAILABLE,
     TRIFECTA_PRIVATE_DATA,
@@ -52,6 +57,7 @@ from bawbel_gate._const import (
 from bawbel_gate.audit.canonical import canonical_bytes
 from bawbel_gate.audit.writer import AuditWriter
 from bawbel_gate.console.state import ConsoleState
+from bawbel_gate.audit.errors import describe_failure
 from bawbel_gate.integrity.pinning import detect_drift
 from bawbel_gate.learn.recorder import LearnRecorder
 from bawbel_gate.mux.config import GateConfig
@@ -59,7 +65,8 @@ from bawbel_gate.mux.namespace import from_namespaced, to_namespaced
 from bawbel_gate.mux.session import SessionState
 from bawbel_gate.mux.environment import build_upstream_env, names_passed
 from bawbel_gate.mux.transport import (
-    TOO_DEEP, UnreadableMessage, read_messages, spawn_server, warn, write_message,
+    HOST_CALL_WITHOUT_ID, TOO_DEEP, UnreadableMessage, deny_response, read_host_messages,
+    read_messages, spawn_server, warn, write_message,
 )
 from bawbel_gate.ops.otel import emit_alert_event, record_decision_span
 from bawbel_gate.policy.approval import request_approval
@@ -100,6 +107,31 @@ _NO_ENVIRONMENT_MEMBER_HINT = (
 _IN_FLIGHT_MESSAGE = "bawbel-gate: upstream unavailable; the call may have reached the server"
 
 
+class SessionNotStarted(Exception):
+    """The audit log could not take SESSION_START (or a DRIFT_DETECTED record written while the
+    servers start), so no session was opened (DESIGN.md 8.6, rule 4 of "Two gates on one audit
+    file"). The upstream servers the gate had started are already ended. `reason` is one phrase
+    that names why, with no path and no text from the log."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+class _StartWriter:
+    """The writer as the start of a session sees it: a record that cannot be written ends the
+    start, with the reason, and not with whatever error the write raised."""
+
+    def __init__(self, writer: AuditWriter) -> None:
+        self._writer = writer
+
+    def append(self, event: dict) -> str:
+        try:
+            return self._writer.append(event)
+        except Exception as exc:  # fail closed: whatever stopped the record, no session starts
+            raise SessionNotStarted(describe_failure(exc)) from None
+
+
 class _UpstreamFailure(Exception):
     """An upstream could not be used. Carries a kind from the values above and no upstream text."""
 
@@ -123,7 +155,7 @@ def run_enforce(
     host_out = host_out or sys.stdout
     ctx = _bootstrap(cfg, console_state, enforce=True)
     try:
-        for message in read_messages(host_in):
+        for message in read_host_messages(host_in):
             response = _dispatch_enforce(message, ctx, cfg, approval_input_fn)
             if response is not None:
                 write_message(host_out, _declared_revision_result(message, response))
@@ -147,7 +179,7 @@ def run_learn(
     ctx = _bootstrap(cfg, console_state, enforce=False)
     recorder = LearnRecorder(keep_values=keep_argument_values)
     try:
-        for message in read_messages(host_in):
+        for message in read_host_messages(host_in):
             response = _dispatch_learn(message, ctx, recorder)
             if response is not None:
                 write_message(host_out, _declared_revision_result(message, response))
@@ -163,12 +195,26 @@ def run_learn(
 # ---------------------------------------------------------------------------
 
 def _bootstrap(cfg: GateConfig, console_state: ConsoleState | None, *, enforce: bool):
+    """Start the servers and open the session. If SESSION_START cannot be written, end the servers
+    that were started and raise SessionNotStarted: no session starts (DESIGN.md 8.6, rule 4)."""
+    procs: dict[str, subprocess.Popen] = {}
+    try:
+        return _open_session(cfg, console_state, enforce, procs)
+    except SessionNotStarted:
+        _stop_upstreams(procs)
+        raise
+
+
+def _open_session(
+    cfg: GateConfig, console_state: ConsoleState | None, enforce: bool,
+    procs: dict[str, subprocess.Popen],
+):
     session = SessionState()
     manifests: dict[str, Manifest] = {}
-    procs: dict[str, subprocess.Popen] = {}
     call_ids: dict[str, "itertools.count[int]"] = {}
     merged_tools: list[dict] = []
     writer = AuditWriter.from_existing(cfg.audit_log)
+    start_writer = _StartWriter(writer)
 
     unavailable: set[str] = set()
 
@@ -194,7 +240,8 @@ def _bootstrap(cfg: GateConfig, console_state: ConsoleState | None, *, enforce: 
             procs[server_cfg.name] = proc
             call_ids[server_cfg.name] = itertools.count(3)
 
-            if _handshake(proc, server_cfg.name):
+            handshake = _handshake(proc, server_cfg.name)
+            if handshake.ok:
                 step = "tools/list"
                 tools_resp = _send_and_recv(
                     proc, server_cfg.name,
@@ -204,7 +251,7 @@ def _bootstrap(cfg: GateConfig, console_state: ConsoleState | None, *, enforce: 
 
                 if enforce and manifest.tool_schema_integrity:
                     try:
-                        _check_drift(manifest, server_cfg.name, live_tools, session, writer)
+                        _check_drift(manifest, server_cfg.name, live_tools, session, start_writer)
                     except UnicodeEncodeError:  # a lone surrogate: the list cannot be hashed
                         raise _UpstreamFailure(_NOT_TEXT) from None
                     except RecursionError:
@@ -213,11 +260,17 @@ def _bootstrap(cfg: GateConfig, console_state: ConsoleState | None, *, enforce: 
                 # Fail closed (DESIGN.md 3.3): a server that refused the handshake is suspended,
                 # so none of its tools are listed and tools/call to it is denied, not forwarded.
                 session.suspend_server(server_cfg.name)
-                warn(f"upstream {server_cfg.name}: initialize failed, server suspended")
-                if not manifest.environment_declared:
-                    # DESIGN.md 3.4 point 8: there is no migration aid, only this line. It names
-                    # the field and no value.
-                    warn(_NO_ENVIRONMENT_MEMBER_HINT.format(server=server_cfg.name))
+                if handshake.versions is not None:
+                    # Error -32022 (DESIGN.md 3.3): the server does not support the version the
+                    # gate sends. A variable is not the cause, so the environment line is not
+                    # written.
+                    warn(_unsupported_version_line(server_cfg.name, handshake.versions))
+                else:
+                    warn(f"upstream {server_cfg.name}: initialize failed, server suspended")
+                    if not manifest.environment_declared:
+                        # DESIGN.md 3.4 point 8: there is no migration aid, only this line. It
+                        # names the field and no value.
+                        warn(_NO_ENVIRONMENT_MEMBER_HINT.format(server=server_cfg.name))
         except _UpstreamFailure as failure:
             # One upstream failing does not end the gate (DESIGN.md 3.3, "An upstream that
             # fails"): this server is suspended and the others are started as before.
@@ -247,7 +300,7 @@ def _bootstrap(cfg: GateConfig, console_state: ConsoleState | None, *, enforce: 
     if console_state is not None:
         console_state.sessions[session.session_id] = session
 
-    writer.append({
+    start_writer.append({
         "ts": _now_iso(),
         "session": session.session_id,
         "event": EVENT_SESSION_START,
@@ -261,8 +314,19 @@ def _bootstrap(cfg: GateConfig, console_state: ConsoleState | None, *, enforce: 
     )
 
 
-def _handshake(proc: subprocess.Popen, server: str) -> bool:
-    """MCP initialize, then notifications/initialized. False when the upstream refused.
+@dataclass
+class _Handshake:
+    ok: bool
+    # Set for error -32022: the printable versions the server listed (DESIGN.md 3.3).
+    versions: list[str] | None = None
+
+
+_VERSION_IDENTIFIER = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_MAX_VERSIONS_PRINTED = 8
+
+
+def _handshake(proc: subprocess.Popen, server: str) -> _Handshake:
+    """MCP initialize, then notifications/initialized. Not ok when the upstream refused.
 
     The notification goes out once, after the initialize response has been read, and only
     when that response is a result. A server that answers with an error, or with anything
@@ -280,13 +344,46 @@ def _handshake(proc: subprocess.Popen, server: str) -> bool:
             },
         },
     )
+    error = response.get("error")
+    if isinstance(error, dict) and _is_unsupported_version(error):
+        return _Handshake(ok=False, versions=_listed_versions(error))
     if "error" in response or not isinstance(response.get("result"), dict):
-        return False
+        return _Handshake(ok=False)
     try:
         write_message(proc.stdin, {"jsonrpc": "2.0", "method": "notifications/initialized"})
     except (OSError, ValueError):  # a closed pipe, or a closed file
         raise _UpstreamFailure(_CLOSED_INPUT, step="tools/list") from None
-    return True
+    return _Handshake(ok=True)
+
+
+def _is_unsupported_version(error: dict) -> bool:
+    code = error.get("code")
+    return type(code) is int and code == JSONRPC_UNSUPPORTED_PROTOCOL_VERSION
+
+
+def _listed_versions(error: dict) -> list[str]:
+    """The entries of error.data.supported that can be printed: strings of the form YYYY-MM-DD,
+    at most eight. Nothing else the upstream wrote is kept (DESIGN.md 3.3)."""
+    data = error.get("data")
+    supported = data.get("supported") if isinstance(data, dict) else None
+    if not isinstance(supported, list):
+        return []
+    printable = [
+        entry for entry in supported
+        if isinstance(entry, str) and _VERSION_IDENTIFIER.fullmatch(entry)
+    ]
+    return printable[:_MAX_VERSIONS_PRINTED]
+
+
+def _unsupported_version_line(server: str, versions: list[str]) -> str:
+    listed = (
+        f"it supports {', '.join(versions)}" if versions
+        else "it did not say which versions it supports"
+    )
+    return (
+        f"upstream {server}: does not support MCP version {MCP_PROTOCOL_VERSION} "
+        f"(error {JSONRPC_UNSUPPORTED_PROTOCOL_VERSION}; {listed}), server suspended"
+    )
 
 
 def _spawn(command: str, args: list[str], env: dict[str, str]) -> subprocess.Popen:
@@ -316,7 +413,7 @@ def _tools_of(response: dict) -> list[dict]:
 
 def _check_drift(
     manifest: Manifest, server: str, live_tools: list[dict],
-    session: SessionState, writer: AuditWriter,
+    session: SessionState, writer: AuditWriter | _StartWriter,
 ) -> None:
     drift = detect_drift(live_tools, manifest.tool_schema_integrity)
     if not drift.drifted:
@@ -397,14 +494,19 @@ def _refuse_unsolicited(proc: subprocess.Popen, server: str, upstream_message) -
     warn(f"upstream {server}: refused server-to-client request {str(method)[:64]!r}")
 
 
-def _shutdown(ctx: _ProxyContext) -> None:
-    for proc in ctx.procs.values():
+def _stop_upstreams(procs: dict[str, subprocess.Popen]) -> None:
+    """Close the input of each upstream server, give it two seconds to end, then terminate it."""
+    for proc in procs.values():
         with contextlib.suppress(BrokenPipeError, OSError):
             proc.stdin.close()
         with contextlib.suppress(subprocess.TimeoutExpired):
             proc.wait(timeout=2)
         if proc.poll() is None:
             proc.terminate()
+
+
+def _shutdown(ctx: _ProxyContext) -> None:
+    _stop_upstreams(ctx.procs)
     try:
         head = ctx.writer.append({
             "ts": _now_iso(),
@@ -412,7 +514,7 @@ def _shutdown(ctx: _ProxyContext) -> None:
             "event": EVENT_SESSION_END,
         })
     except Exception as exc:  # the writer may be stopped (DESIGN.md 8.6, point 4)
-        warn(f"the audit record of the session end could not be written ({type(exc).__name__})")
+        warn(f"the audit record of the session end could not be written ({describe_failure(exc)})")
         return
     sys.stderr.write(f"bawbel-gate: session end -- chain head {head}\n")
 
@@ -471,7 +573,8 @@ def _dispatch_enforce(
     request_id = message.get("id")
     method = message.get("method")
     if request_id is None:
-        return None  # notification, no response
+        _drop_message_without_id(message, ctx)
+        return None  # no response: there is no id to answer
     if method == "initialize":
         return _initialize_result(request_id)
     if method == "tools/list":
@@ -488,6 +591,8 @@ def _handle_tools_call(
     request_id, params: dict, ctx: _ProxyContext,
     timeout_s: int, approval_input_fn: Callable[[], str] | None,
 ) -> dict:
+    if not _call_is_usable(params):
+        return _refuse_invalid_params(request_id, params, ctx)
     namespaced = params.get("name", "")
     args = params.get("arguments", {})
 
@@ -514,7 +619,12 @@ def _handle_tools_call(
     # The taint the decision is made against. _forward_and_tag adds this call's own provenance
     # class to the session, so the record and the span must not read the session after it.
     taint_at_decision = sorted(ctx.session.tainted_by)
-    decision = resolve(bare_tool, args, manifest, ctx.session)
+    try:
+        decision = resolve(bare_tool, args, manifest, ctx.session)
+    except RecursionError:
+        # Arguments nested too deeply for the argument guard to walk (DESIGN.md 3.3): the call
+        # cannot be decided, so it is refused, not forwarded.
+        return _refuse_invalid_params(request_id, params, ctx)
     final_effect, final_reason, executed = decision.effect, decision.reason, False
 
     if decision.effect == EFFECT_APPROVE:
@@ -600,6 +710,7 @@ def _dispatch_learn(message: dict, ctx: _ProxyContext, recorder: LearnRecorder) 
     request_id = message.get("id")
     method = message.get("method")
     if request_id is None:
+        _drop_message_without_id(message, ctx)
         return None
     if method == "initialize":
         return _initialize_result(request_id)
@@ -607,6 +718,8 @@ def _dispatch_learn(message: dict, ctx: _ProxyContext, recorder: LearnRecorder) 
         return {"jsonrpc": "2.0", "id": request_id, "result": {"tools": ctx.merged_tools}}
     if method == "tools/call":
         params = message.get("params", {})
+        if not _call_is_usable(params):
+            return _refuse_invalid_params(request_id, params, ctx)
         namespaced = params.get("name", "")
         args = params.get("arguments", {})
         try:
@@ -622,6 +735,12 @@ def _dispatch_learn(message: dict, ctx: _ProxyContext, recorder: LearnRecorder) 
             # Nothing can be forwarded to a server the gate does not have, so nothing is recorded
             # as decided to forward (DESIGN.md 8.6). It used to raise KeyError and end the gate.
             return _method_not_found(request_id, "tools/call")
+        if ctx.session.is_suspended(server):
+            # Its initialize was answered with an error (DESIGN.md 3.3, points 3 and 5): the same
+            # denial as in enforcement, recorded, and nothing is sent to the server.
+            suspended = Decision(effect=EFFECT_DENY, reason=REASON_DRIFT_SUSPENDED)
+            _record_denial(ctx, server, bare_tool, suspended, args, ctx.manifests.get(server))
+            return suspended.to_jsonrpc_error(request_id)
         recorder.record_call(server, bare_tool, args)
         taint_at_decision = sorted(ctx.session.tainted_by)
         decision = SimpleNamespace(effect=EFFECT_ALLOW, reason="resolved", ave=[])
@@ -675,6 +794,63 @@ def _initialize_result(request_id) -> dict:
     }
 
 
+def _is_text(value: Any) -> bool:
+    """False for a value that cannot be written as UTF-8 JSON: a lone surrogate in a string or in
+    a name, or nesting that the encoder cannot walk."""
+    try:
+        json.dumps(value, ensure_ascii=False).encode("utf-8")
+    except (UnicodeEncodeError, RecursionError, ValueError):
+        return False
+    return True
+
+
+def _call_is_usable(params: Any) -> bool:
+    """Whether a tools/call has what the gate needs to decide it (DESIGN.md 3.3): params that are an
+    object, a name that is text, arguments that are an object of text. A name or arguments that are
+    missing are not wrong here: a missing name is a call that no grant covers."""
+    if not isinstance(params, dict):
+        return False
+    name, arguments = params.get("name", ""), params.get("arguments", {})
+    return (
+        isinstance(name, str) and isinstance(arguments, dict)
+        and _is_text(name) and _is_text(arguments)
+    )
+
+
+def _record_undecidable_call(params: Any, ctx: _ProxyContext) -> None:
+    """Record a tools/call the gate cannot decide as a denial: reason invalid_params.
+
+    The record names the server and the tool when the name is text the gate can split, and carries
+    the hash of no arguments: they were not used.
+    """
+    server = tool = ""
+    name = params.get("name") if isinstance(params, dict) else None
+    if isinstance(name, str) and _is_text(name):
+        with contextlib.suppress(ValueError):
+            server, tool = from_namespaced(name)
+    _record_denial(
+        ctx, server, tool, Decision(effect=EFFECT_DENY, reason=REASON_INVALID_PARAMS), {},
+        ctx.manifests.get(server),
+    )
+
+
+def _refuse_invalid_params(request_id, params: Any, ctx: _ProxyContext) -> dict:
+    """Answer a tools/call that cannot be decided with -32602, record it, forward nothing."""
+    _record_undecidable_call(params, ctx)
+    return deny_response(
+        request_id, JSONRPC_INVALID_PARAMS, "bawbel-gate: invalid params",
+        {"reason": REASON_INVALID_PARAMS},
+    )
+
+
+def _drop_message_without_id(message: dict, ctx: _ProxyContext) -> None:
+    """A message with no id cannot be answered. A tools/call among them is a call the gate
+    recognised and did not forward: one warning and one denial (DESIGN.md 3.3)."""
+    if message.get("method") == "tools/call":
+        warn(HOST_CALL_WITHOUT_ID)
+        _record_undecidable_call(message.get("params"), ctx)
+
+
 def _method_not_found(request_id, method: str) -> dict:
     return {
         "jsonrpc": "2.0", "id": request_id,
@@ -720,7 +896,7 @@ def _record_before_forward(
         _audit_call(ctx, server, tool, decision, args, manifest, taint=taint)
     except Exception as exc:  # fail closed: whatever stopped the record, nothing is forwarded
         warn(
-            f"the audit record could not be written ({type(exc).__name__}), so the call was "
+            f"the audit record could not be written ({describe_failure(exc)}), so the call was "
             f"not forwarded and was denied with {REASON_AUDIT_UNAVAILABLE}"
         )
         return False
@@ -740,7 +916,7 @@ def _record_denial(
         _audit_call(ctx, server, tool, decision, args, manifest, taint=taint)
     except Exception as exc:  # the call was denied already; only the record is missing
         warn(
-            f"the audit record of a denied call could not be written ({type(exc).__name__}); "
+            f"the audit record of a denied call could not be written ({describe_failure(exc)}); "
             f"the denial stands"
         )
 

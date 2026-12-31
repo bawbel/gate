@@ -1,0 +1,10 @@
+The question that Claude Code 2.1.358 printed in an interactive session when the hook answered `ask`
+(screen text, cleaned of cursor codes). The hook was the probe in `ask` mode.
+
+ | Hook PreToolUse:Bash requires confirmation for this command:
+ | research probe: ask [settings]
+ settings.json to update hooks
+ Do you want to proceed?
+ ❯ 1. Yes
+ 2. No
+ tab to amend · ctrl+x r to report unwanted prompt · esc to cancel

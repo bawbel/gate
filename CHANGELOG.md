@@ -11,6 +11,168 @@ itemized here; this file picks up from that baseline.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-31
+
+0.2.0 is the first release of the 0.2 series that is not a release candidate. It is still
+pre-release software: interfaces may change between minor versions. This section lists what
+changed since 0.2.0rc2. The sections of 0.2.0rc1 and 0.2.0rc2 below list the rest, and someone who
+comes from 0.1.0 needs all three: read the entries marked **Behaviour change** in them before you
+upgrade. A server that needs a credential now needs `environment.allow` in its manifest, and a
+`gate.yaml` or a manifest that names the `webhook` or `slack` approval channel is refused.
+
+**What you get compared with 0.2.0rc2.**
+
+- Two gates, or a gate and `bawbel-gate clear`, can write one audit log, and `audit verify`
+  accepts it (#395). Read the limits at the end of this introduction before you rely on it.
+- A line from the host that the gate cannot use no longer ends `serve` and every server with it
+  (#389). The gate drops it with one line on stderr, or answers `-32602`, and goes on.
+- A host that speaks HTTP/2 on standard input, and a server that answers `initialize` with
+  `-32022`, get a message that says so (#378).
+- Learning mode no longer forwards a call to a server that refused its handshake (#390).
+- `learn synthesize` writes `allow` only for a tool whose name says it reads, and `approve` for
+  every other tool (#393). It does not change a draft that you wrote before. Read each `allow` in
+  the drafts you use.
+- The README and DESIGN.md say that a new session starts without the taint of the last one
+  (#401). Nothing changes in the code.
+- A call that needs approval is denied at once, with the new reason `approval_unavailable`, when
+  standard input is not a terminal, which is the case under an MCP client (#408). Every other
+  message is answered. Before, the answer was read from the client's own stream: the client's next
+  message was taken as the answer, and the messages that had already arrived behind the call were
+  lost with it.
+
+**Approvals.** The only approval channel is `terminal`. It asks only when standard input is a
+terminal: it writes the prompt to standard error, `y` or `yes` grants, anything else denies with
+`approval_denied`, and no answer within `approval.timeout_seconds` (120 seconds unless you set it)
+denies with `approval_timeout`. On a terminal, the first line typed after an approval has timed out is
+lost: the gate does not answer it. Under an MCP client standard input is the client's message stream
+and not a terminal, so nobody can answer the prompt. The gate then asks nobody and reads nothing
+as an answer: it denies the call at once with `approval_unavailable`, and answers every other
+message as usual. So under an MCP client every `approve` acts as `deny`: plan for it, and expect
+denials where you expected prompts. The `webhook` and `slack` channels are refused when the gate
+loads its configuration, and the console approval endpoint is not connected to the proxy.
+
+**Servers.** The gate speaks stdio and nothing else, on both sides. It starts each upstream
+server itself, as a local process, from the `command` and `args` of its entry in `gate.yaml`. An
+entry with a `url` and no `command` is refused with `config error: server entry missing required
+field: 'command'`. Only local (stdio) servers can be put behind the gate. It does not sandbox
+the servers it starts.
+
+**A denied approval does not say why it was asked.** When a call needs approval and is denied, the
+audit record carries the reason of the denial and not the reason that asked for the approval (for
+example `trifecta_third_leg`), and `posture` shows 0 trifecta trips for it, because it counts a trip
+only on a call that was approved. So the log does not say which rule asked for the approval (issue
+#158). This is not fixed in 0.2.0.
+
+**A log that two gates share: three limits.**
+
+1. The Hub cannot take such a log yet. The Hub reader refuses records whose `seq` has gaps, and
+   the sessions of two gates interleave in one log.
+2. Every gate that writes one log needs this version. A gate from before takes no lock and can
+   still fork the chain: `audit verify` fails with `prev mismatch` on a log that 0.2.0 and
+   0.2.0rc2 wrote together.
+3. The log and its lock file must be on a local disk of the machine that runs the gates. Network
+   file systems, folders that a sync client copies, and gates on different machines are not
+   supported, and the gate does not detect them.
+
+### Changed
+
+- **Behaviour change:** two gates, or a gate and `bawbel-gate clear`, can write one `audit_log`
+  without breaking its hash chain (#395, DESIGN.md 8.6). Each append takes an exclusive lock on
+  `<audit_log>.lock`, reads the last record of the log again from the end of the file, writes one
+  record after it and lets go, so `audit verify` accepts a log that several processes wrote. A gate
+  used to read the chain head once, when it started, and `audit verify` failed with `prev mismatch`
+  on the log of a second gate or of a `clear` that ran in between. The lock is `fcntl.flock` on
+  Linux and macOS and `msvcrt.locking` on Windows, standard library only. A gate waits for it for
+  at most 2 seconds, a constant and not a setting; then the call is denied with `audit_unavailable`,
+  one line goes to stderr and the gate goes on. `clear` in the same case exits with an error and
+  writes nothing. The lock file is not followed through a symbolic link.
+  If `SESSION_START` cannot be written, because the lock is not free in 2 seconds, the lock file
+  cannot be used, or the log ends in a line with no newline, `serve` starts no session: it ends
+  the servers it had started, writes one line to stderr that names the reason, and exits with
+  status 1. A `SESSION_END` that cannot be written gives one line on stderr and no change of exit
+  status. A log that ends in an incomplete line, or whose last line is not a record, is not appended
+  to and not repaired: the line names the byte at which that line starts, and every gate on that
+  log denies the calls it would forward until a person cuts the file there. A gate used to append
+  to an incomplete last line when it started.
+  Three limits go with it. A log that two gates share cannot be sent to the Hub yet: the Hub reader
+  refuses records whose `seq` has gaps, and the sessions of two gates interleave in one log. Every
+  gate that writes one log must have this version: a gate from before takes no lock and can still
+  fork the chain. The log and its lock file must be on a local disk of the machine that runs the
+  gates; network file systems, folders that a sync client copies, and gates on different machines
+  are not supported, and the gate does not detect them.
+- **Behaviour change:** a line from the host that the gate cannot use no longer ends `serve`
+  (#389, DESIGN.md 3.3). A line that is not UTF-8, that is nested too deeply to read or that holds
+  a number with too many digits is dropped with one stderr line that says which, and so is a
+  message that is not a JSON object (an array, a batch, a string, a number, `null`, `true`). A
+  `tools/call` whose `params` are not an object, whose `name` is not a string, whose `arguments`
+  are present and not an object, that holds a string that is not text (a lone surrogate) or, in
+  enforcement, whose arguments are nested too deeply for the argument guard to walk, is answered
+  with `-32602` and the reason `invalid_params`, recorded as a denial and not forwarded; learning
+  mode answers the same way. Each of these ended `serve` with a traceback, and every server with it.
+  A `tools/call` with no `id` cannot be answered: it is dropped with one stderr line and recorded as
+  the same denial, in both modes. It used to be dropped without a word and without a record.
+  `arguments` that are `null`, a list, a string, a number or `true` used to be forwarded to the
+  server as they were when the manifest had no condition on them. The gate now reads the host as
+  bytes, splits lines at a newline and nowhere else, so a lone carriage return does not end a line
+  on any platform, and decodes each line as UTF-8; a line of only U+00A0, U+0085, a vertical tab, a
+  form feed or a file separator is a line that is not JSON and gets a `parse_error` warning, where
+  it was skipped without a word. Standard output and the pipes to a server are UTF-8 whatever the
+  locale or the code page of the process.
+- A host that speaks HTTP/2 on the gate's standard input, and a server that answers `initialize`
+  with `-32022`, now get a message (#378, DESIGN.md 3.3). If the first line that is not blank on
+  standard input is `PRI * HTTP/2.0`, the first line of the HTTP/2 connection preface, `serve`
+  writes nothing to stdout and exits with status 1. Its last stderr line says the client needs MCP
+  over HTTP/2, which this version does not support; the line that names the mode and the `session
+  end` line come before it. The first line is checked as bytes, before it is decoded, so the
+  `SETTINGS` frame that follows the preface does not hide it where standard
+  input decodes strictly (for example `en_US.UTF-8`), and only the first line counts. Before, the
+  gate printed a `parse_error` warning for each line and waited, or, with a strict standard
+  input, ended with a `UnicodeDecodeError` traceback. A server that answers `initialize` with error
+  `-32022` is suspended with one stderr line that names the versions it lists in
+  `error.data.supported` (only entries of the form `YYYY-MM-DD`, at most eight, and nothing else it
+  wrote), and without the `environment.allow` line. Before, the line said only `initialize
+  failed`, and for a manifest with no `environment` member the environment line followed, which was
+  not the cause. The gate does not retry with another version.
+- `learn synthesize` now writes `allow` only for a tool whose name has a read word (`get`, `list`,
+  `read`, `search`, `find`, `fetch`, `view`, `show`, `describe` or `count`) as a whole part and no
+  word for a change, and `approve` for every other tool (#393, DESIGN.md 7.5). Each `approve` grant
+  has a comment above it that says why. Before, a tool got `approve` only when its name held one of
+  twelve words (`create`, `delete` and ten more) anywhere inside it, so `run_command`,
+  `execute_sql`, `drop_table`, `remove_user`, `transfer_funds`, `revoke_access`, `deploy_release`
+  and every name the rule did not know were drafted as `allow`. A name is split on `_`, `-` and
+  `.`, on a change from lower to upper case, on the end of a run of capitals and between letters
+  and digits, and a part matches a word only as a whole: `get_and_delete` and `getAndDelete` are
+  `approve`, `list_commits` is now `allow` (it was `approve`), and a name with a character other
+  than an ASCII letter, a digit, `_`, `-` and `.` is `approve`. The banner of the draft states the
+  rule, and the summary line that the command prints is now `(N allow, M approve, wildcard deny)`.
+  Check the drafts you already use: this change does not touch a draft that was written before
+  it, and an `allow` in such a draft may be for a tool that changes things. Read each `allow`
+  grant, or run `learn synthesize` again into a new directory and compare the two. The rule reads
+  a name and nothing else, so a tool with a read name can still change things.
+- The README ("Known limits") and DESIGN.md section 10 say that a new session starts without the
+  taint of the last one: session taint lives in the memory of one gate process. This is what the
+  gate already does, and `tests/replay/test_session_starts_clean.py` records it (#401). No
+  behaviour changes. `docs/TRY-IT.md` no longer says that Windows is not supported yet: it says
+  what the README says, that the test suite passes on Windows in CI and that nothing on that page
+  was run there.
+
+### Fixed
+
+- Learning mode no longer forwards a call to a server whose `initialize` was answered with an
+  error (#390, DESIGN.md 3.3). It answered the call with the server's result, recorded it as
+  allowed and wrote an observation of it, while enforcement denied it. Learning mode now answers
+  `-32031` with the reason `drift:suspended`, records the denial, and sends the server nothing
+  after its `initialize`: not the call, and no observation of it.
+- **Behaviour change:** a call that needs approval is denied at once, with the new reason
+  `approval_unavailable`, when standard input is not a terminal (#408, DESIGN.md 7.5). The gate
+  asks nobody, reads nothing from standard input as an answer and writes one line to stderr. Under
+  an MCP client standard input is the client's stream of messages, and the answer used to be read
+  from it: the client's next message was read as the answer, and when the client sent several
+  messages in one write, the ones that had already arrived behind the call were lost too. Every
+  message is answered now. On a terminal the prompt and the answers are as before, and the answer
+  is read from the same buffer as the messages. `posture` counts the new reason. The commands in
+  `docs/MANUAL-TEST.md` and `scripts/manual_test.sh` that piped `y` to the gate use a pseudo-terminal.
+
 ## [0.2.0rc2] - 2026-12-26
 
 Two behaviour changes for anyone upgrading from 0.2.0rc1: an upstream server no longer
@@ -273,7 +435,8 @@ First release on PyPI: `pip install bawbel-gate`.
   ruleset: required signed commits, required PR review) hygiene that was
   previously either aspirational or entirely absent.
 
-[Unreleased]: https://github.com/bawbel/gate/compare/v0.2.0rc2...HEAD
+[Unreleased]: https://github.com/bawbel/gate/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/bawbel/gate/compare/v0.2.0rc2...v0.2.0
 [0.2.0rc2]: https://github.com/bawbel/gate/compare/v0.2.0rc1...v0.2.0rc2
 [0.2.0rc1]: https://github.com/bawbel/gate/compare/v0.1.0...v0.2.0rc1
 [0.1.0]: https://github.com/bawbel/gate/releases/tag/v0.1.0

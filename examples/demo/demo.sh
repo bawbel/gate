@@ -71,10 +71,11 @@ show python3 driver.py control
 show cat sink.txt
 rm -f sink.txt
 say "Session B: read private notes, fetch untrusted text, then send a report. Three stub servers."
-say "Under an MCP client the terminal approval prompt cannot be answered (README, Approvals):"
-say "an approve resolves to deny. The driver sends the client's next request at once, as a client does."
+say "The send needs approval, and the terminal channel asks only at a terminal (README, Approvals)."
+say "Here standard input is the client's message stream, so the gate asks nobody and denies the call"
+say "at once with approval_unavailable. The driver sends the client's next request right after the call."
 show python3 driver.py b
-say "The prompt text says 'denied by operator'. No person was asked: the client's next request was consumed."
+say "The gate asked nobody: its stderr line says approval is unavailable. The next request was answered."
 show_sh 'test -e sink.txt && echo "sink.txt exists" || echo "sink.txt does not exist: nothing was sent"'
 show python3 driver.py records gate.audit.jsonl 4
 
@@ -88,8 +89,9 @@ cat <<'TEXT'
 - Four calls through the gate under a manifest that allows one tool, each one recorded.
 - A tool description changing after call 3: the gate's second tools/list still shows the text it
   took at session start, call 4 goes through, and no DRIFT_DETECTED record is written.
-- The outbox tool allowed on its own, then stopped with approval_denied after private data and
-  untrusted text, and nothing written to sink.txt.
+- The outbox tool allowed on its own, then denied at once with approval_unavailable after private
+  data and untrusted text: nobody was asked, the client's next request was answered, and nothing
+  was written to sink.txt.
 - audit verify passing over the log of all three sessions.
 TEXT
 pause
@@ -97,7 +99,8 @@ pause
 scene "Limits of this demo"
 cat <<'TEXT'
 - A real MCP client or a real MCP server. The driver and the stubs are scripts.
-- A person answering the approval prompt. Under an MCP client it resolves to deny.
+- A person answering the approval prompt at a terminal. Under an MCP client the gate asks nobody
+  and denies the call at once.
 - Calls that never reach the gate: a host talking to a server directly, A2A, gRPC, REST, message
   brokers, and model traffic. The gate sees MCP calls routed through it, and no more.
 - A log that was cut at the end, or rewritten with every later hash recomputed: audit verify

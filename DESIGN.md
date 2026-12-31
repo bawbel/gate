@@ -181,7 +181,67 @@ Host to gate:
 | `tools/list` | Answered from the merged, filtered list built at `VERIFY` (3.2, 6.2). |
 | `tools/call` | Decision pipeline (6.2), then forward and tag as above. |
 | Any other request: `resources/*`, `prompts/*`, `completion/complete`, `logging/setLevel`, `ping` | JSON-RPC `-32601`. Not forwarded. |
-| Notification (no `id`) | Dropped. Not forwarded, not answered. |
+| Notification (no `id`) | Dropped. Not forwarded, not answered. A `tools/call` with no `id` is also warned about and recorded (below). |
+
+**A host that speaks HTTP/2.** The gate speaks newline-delimited JSON-RPC on its standard
+input and output, and no other framing. If the first line that is not blank is `PRI * HTTP/2.0`,
+the first line of the HTTP/2 client connection preface (RFC 9113, 3.4), the gate writes
+nothing to stdout, stops the servers it started and ends the session as it does at the end of
+any session, and `serve` exits with status 1. When nothing else warns, its standard error holds
+three lines: the line that names the mode, the `session end` line that every session ends with,
+and, last, `bawbel-gate: this client needs MCP over HTTP/2, which this version of the gate does
+not support`. Only that last line is about the preface. The first line is checked as bytes, before
+it is decoded, because the client sends a `SETTINGS` frame with the preface and its bytes are
+not text. Only the first line counts: a line `PRI * HTTP/2.0` that comes after any other line
+is a line that is not JSON, and is dropped with a warning as for any such line. A draft of the
+MCP transports working group for HTTP/2 over standard input and output also lets a client that
+supports both framings send a legacy `server/discover` line first, and the preface only after the
+server has offered the new revision. The gate never offers it: it answers `server/discover` with
+`-32601`, so that client falls back to `initialize`, and the gate does not look for the preface
+after the first line. Learning mode follows the same rule. The gate has started its servers by
+the time it reads the host.
+
+**A host that sends what the gate cannot use.** The gate reads the host as bytes, one line at a
+time. A line ends at a newline and nowhere else, so a lone carriage return does not end it, on
+Windows either. A line is blank when it holds only spaces, tabs and carriage returns; a line of
+any other whitespace (U+00A0, U+0085, vertical tab, form feed, file separator) is a line that is
+not JSON and gets the `parse_error` warning. Every line that is not blank is decoded as UTF-8,
+whatever the locale. Nothing here ends the gate, and nothing here is forwarded.
+
+1. **A line that cannot be read** is dropped, the session goes on, and the gate writes one line
+   to stderr, `bawbel-gate: warning: dropped a line from the host: WHAT`, where WHAT is `it is
+   not text (not valid UTF-8)`, `it is nested too deeply to read` or `it holds a number with too
+   many digits to read`. There is no message, so there is no id to answer. The line repeats
+   nothing the host wrote. A line that is text and is not JSON gets the `parse_error` warning, as
+   before.
+2. **A message that is not a JSON object** (an array, including a batch, a string, a number,
+   `null`, `true`) is dropped with `bawbel-gate: warning: dropped a message from the host: it is
+   not a JSON object`. MCP has no batches.
+3. **A `tools/call` that the gate cannot decide** is answered with the code `-32602`, the
+   message `bawbel-gate: invalid params` and `data.reason` `invalid_params`. It is recorded as a
+   denial (8.6): `CALL_DECIDED`, effect `deny`, reason `invalid_params`, with the server and the
+   tool when the name is text that splits into both and empty strings otherwise, and in
+   `args_sha256` the hash of an empty object, because the arguments were not used. It is not
+   forwarded, adds no taint, and writes nothing to stderr. A call cannot be decided when its
+   `params` are not an object, when its `name` is not a string, when its `arguments` are present
+   and are not an object (`null` included), when a string in the name or in the arguments, as a
+   value or as a key, is not text (a lone surrogate, written as `\ud800`), or, in enforcement,
+   when the arguments are nested too deeply for the argument guard (5.3) to walk. That depth is
+   the interpreter's recursion limit, about 1,000 levels less the depth of the call, and not a
+   number of this document. Where the line cannot be read at all, point 1 applies. Learning mode
+   answers the same way and forwards nothing; it does not walk the arguments, so their depth is
+   not a reason there.
+4. **A `tools/call` with no id** (the id is absent or `null`) cannot be answered, whatever its
+   params. It is dropped and not forwarded, the gate writes one line to stderr, `bawbel-gate:
+   warning: dropped a message from the host: a tools/call has no id`, and the call is recorded as
+   in point 3: the gate recognised a call and did not decide to forward it. Learning mode does
+   the same. A message with no id and any other method is dropped without a word, as before.
+5. **What is answered as before.** A call with no `name`, an empty name, a name that is not
+   namespaced or a name of a server the gate does not have; a method that is not a string, or
+   that does not exist (`-32601`); an `initialize` or a `tools/list` with `params` that are not an
+   object (the params are not read).
+6. **UTF-8.** The gate writes UTF-8 to the host, and starts every server with UTF-8 on its
+   pipes, whatever the locale or the code page of the process. MCP requires UTF-8 on the pipes.
 
 Gate to upstream: during `VERIFY`, for each server in turn, `initialize`, then
 `notifications/initialized`, then `tools/list`. After `VERIFY`, `tools/call` for calls
@@ -197,6 +257,19 @@ object, the server is suspended (6.2): the gate sends it no `notifications/initi
 no `tools/list`, its tools are omitted from the merged `tools/list` (3.2), and in enforce
 mode a `tools/call` to it is denied. The gate writes one line naming the server to stderr.
 It repeats none of the upstream's error text on stdout or stderr.
+
+An error with the code `-32022` (UnsupportedProtocolVersion; MCP 2026-07-28, basic/versioning)
+means that the server does not support the protocol version the gate sent. The server is
+suspended in the same way, and the line is `upstream NAME: does not support MCP version V
+(error -32022; it supports A, B), server suspended`. V is the version the gate sent. A and B are
+the entries of `error.data.supported` that are strings of the form `YYYY-MM-DD`, at most eight,
+in the order the server gave them. If there is none, `it did not say which versions it
+supports` takes the place of `it supports A, B`. Nothing else the upstream wrote is repeated.
+The line of 3.4 point 8 is not written, because a variable is not the cause. The match is on the
+code alone, as the integer `-32022`: a server that refuses the version with another code, or
+with the code as text, is handled as any other error answer to `initialize`. The gate does not
+send `initialize` again with another version. A call to the server is denied with the reason
+`drift:suspended`, as for any server whose `initialize` was answered with an error.
 
 Upstream to gate: after each request, the gate reads until the response whose `id`
 matches the request in value and type.
@@ -259,7 +332,10 @@ so does a host that goes away.
 4. **No restart.** A suspended server stays suspended until the gate is restarted. The gate
    does not start it again.
 5. **Learning mode** follows the same rules. A call to a suspended server is answered with
-   the same error and is not forwarded.
+   the same error and is not forwarded. For a server whose `initialize` was answered with an
+   error that is `-32031` with the reason `drift:suspended`, as in point 3, and the denial is
+   recorded, as in enforcement. The server is sent nothing after its `initialize`: not the
+   call, and not an observation of it either (7.5).
 
 **A lone surrogate.** A string in an upstream message can hold a lone surrogate, written as the
 escape `\ud800`. That is valid JSON, and it is not text: it has no UTF-8 form. The gate relays
@@ -842,6 +918,18 @@ Mechanisms that keep approvals rare and meaningful:
 - Duplicate-call collapsing: an identical call (same tool, same canonical args) within
   the same task scope reuses the prior grant for `approve`-level effects.
 
+**Without a terminal.** The terminal channel asks only when standard input is a terminal. If it
+is not (a pipe, a file, or the stream of messages that an MCP client sends), the gate asks
+nobody and reads nothing from standard input as an answer. It denies the call at once, writes
+one line to standard error, answers the host with the deny error that carries the reason
+`approval_unavailable`, and records `CALL_DECIDED` with `effect: deny` and that reason. Every
+other message is answered as it would be. No input that is not a terminal can grant an approval.
+
+When standard input is a terminal, nothing changes for the person at it: the prompt is written to
+standard error, `y` or `yes` grants, anything else denies with `approval_denied`, and no answer
+within `approval.timeout_seconds` denies with `approval_timeout`. The answer is read from the same
+buffer as the messages of the host.
+
 **Learning mode** is the manifest cold-start answer and the primary onboarding path:
 
 ```
@@ -850,15 +938,52 @@ $ bawbel-gate learn --config gate.yaml --duration 7d
 $ bawbel-gate learn report
   github-mcp: 6 of 41 tools used; 3 arg-space observations attached
 $ bawbel-gate learn synthesize --out manifests/
-  wrote github-mcp.cap.yaml   (6 allow grants, wildcard deny)
-  wrote fs-mcp.cap.yaml       (4 allow grants, wildcard deny)
+  wrote github-mcp.cap.yaml   (4 allow, 2 approve, wildcard deny)
+  wrote fs-mcp.cap.yaml       (3 allow, 1 approve, wildcard deny)
   NOTE: synthesized manifests set trifecta flags from server classification DB;
   review before enforcing. `learn synthesize` output is a draft, not a policy.
 ```
 
-Synthesis rules: observed tools get `allow` with an editable placeholder condition for
-each string argument; everything unobserved gets the wildcard `deny`; write-class tools on
-trifecta-complete servers get `approve` regardless of observation. The report doubles as
+Synthesis rules: everything that was not observed gets the wildcard `deny`. Each observed
+tool gets an editable placeholder condition for each string argument, and an effect that
+comes from its name and from nothing else:
+
+- `allow` when the name has a read word as a whole part and has no word for a change. The
+  read words are `get`, `list`, `read`, `search`, `find`, `fetch`, `view`, `show`,
+  `describe` and `count`.
+- `approve` for every other tool: a name with no read word, a name that has a read word and
+  a word for a change (`get_and_delete`), and a name the rule does not read. The words for a
+  change are `add`, `append`, `apply`, `approve`, `assign`, `cancel`, `clear`, `clone`,
+  `commit`, `copy`, `create`, `delete`, `deploy`, `destroy`, `disable`, `download`, `drop`,
+  `edit`, `enable`, `eval`, `exec`, `execute`, `flush`, `grant`, `insert`, `install`,
+  `invoke`, `kill`, `merge`, `modify`, `mount`, `move`, `notify`, `patch`, `post`,
+  `publish`, `purge`, `push`, `put`, `reject`, `remove`, `rename`, `replace`, `reset`,
+  `restart`, `revoke`, `run`, `save`, `send`, `set`, `submit`, `terminate`, `transfer`,
+  `trigger`, `truncate`, `uninstall`, `unmount`, `update`, `upload`, `upsert`, `wipe` and
+  `write`.
+
+A name is split into parts on `_`, `-` and `.`, on a change from lower case to upper case
+(`getAndDelete`), on the end of a run of capitals (`HTTPGet` is `HTTP` and `Get`) and
+between letters and digits (`Delete2`). A part matches a word only as a whole and in any
+case: `commits` is not `commit`, so `list_commits` is `allow`, and `settings` is not `set`.
+A name that is empty, is not text, or holds a character other than an ASCII letter, a digit,
+`_`, `-` and `.` is not read, and its tool is `approve`. The rule does not look at the
+trifecta flags of the draft.
+
+Each `approve` grant has a comment on the line above it that says why: the name has no read
+word, or it has a word for a change (the word is named), or it holds a character the rule
+does not read. The comment is made of fixed words and of words from the two lists above, and
+holds no character of the tool name. The banner of the draft states the rule, and the
+summary line that `learn synthesize` prints counts the `allow` and the `approve` grants.
+
+The rule reads a name, and a name is a claim by the server: a tool with a read name can
+still change things, and a draft is not a policy. A person decides each `allow`. The rule is
+turned this way on purpose. An `approve` that should have been `allow` costs a prompt that a
+person removes by editing the draft; an `allow` that should have been `approve` is a change
+nobody was asked about. A draft written before this rule is not changed by it: check the
+`allow` grants of any draft you already use.
+
+The report doubles as
 the first-run demo: "everything your agents did last week that no one explicitly
 authorized."
 
@@ -1058,6 +1183,90 @@ What the implementation PR tests first, as property tests committed before the c
   the call is denied, and `audit verify` accepts the file;
 - the Hub's counters and the posture tally for a replayed log are the same as before.
 
+**Two gates on one audit file.** Implementation status: decided, not implemented. Tracked in
+[#395](https://github.com/bawbel/gate/issues/395); the three ways that were compared are in
+[#396](https://github.com/bawbel/gate/pull/396).
+
+*The problem.* `AuditWriter` reads the chain head once, when the gate starts. A second `serve`
+process with the same `audit_log`, or `clear` while a gate is live, then continues from a head
+that is no longer the last record, so two records follow one record and `audit verify` fails with
+`prev mismatch`. Measured with the demo config and normal calls only, on `develop` at `d6aee21`
+(details in #395).
+
+*Decision: a lock between processes.* Not chosen: one file for each gate process, which leaves one
+chain for each process and nothing that links them, and refusing to start while another gate holds
+the file, which ends the second window.
+
+1. **The lock.** Each append takes an exclusive lock on `<audit_log>.lock`, a file beside the
+   resolved log path (mode 0600), reads the last record of the log from the end of the file, writes
+   one record and lets go. `clear` takes the same lock. `prev` is that record's hash and `seq` its
+   `seq` plus one, whichever gate wrote it. The lock is never held across a call to an upstream or
+   an approval, because the record of a call is written before the call is forwarded. It is
+   `fcntl.flock` on Linux and macOS and `msvcrt.locking` on Windows, standard library only, on a
+   side file because `msvcrt.locking` is mandatory and would stop readers of the log.
+2. **The lock file is not a link.** The gate opens it without following a symbolic link. If the
+   path is a link, or is not a regular file, no lock is taken and rule 3 applies.
+3. **No record, no forward stays.** The gate waits for the lock at most 2 seconds, trying every
+   millisecond; the 2 seconds is a constant in `_const.py`, not a setting. If the lock is not free
+   then, or the lock call fails, or the lock file cannot be opened, the call is not forwarded: it is
+   denied with `audit_unavailable`, one line goes to stderr, the denial is not recorded, and the
+   gate is not stopped. The next call tries again. `clear` in the same case exits with an error and
+   writes nothing. The gate handles one host message at a time, so it answers nothing else while a
+   call waits.
+4. **The start and the end of a session.** `SESSION_START` is written after the upstream servers
+   have started. If it cannot be written, because the lock is not free within the 2 seconds of
+   rule 3, the lock file cannot be opened, or the log ends in a line with no newline (rule 5), the
+   gate starts no session: it ends the upstream servers it had started, writes no `SESSION_END`,
+   writes one line to stderr that names the reason, and exits with status 1. A `DRIFT_DETECTED`
+   record that cannot be written while the servers start ends the start in the same way.
+   `SESSION_END` is not retried: if it cannot be written, the gate writes one line to stderr, as
+   now, and ends as it would have, with the same exit status. This holds for `serve` with and
+   without `--learn`.
+5. **A process that dies.** The operating system lets go of the lock when its holder dies, and no
+   stale lock is removed. If the holder died in the middle of its one `write`, the log ends in a
+   line with no newline. The next writer sees that the last byte is not a newline, does not append,
+   denies the call with `audit_unavailable`, writes one line to stderr that names the byte offset,
+   and leaves the file as it is. Every gate on that log denies the calls it would forward until a
+   person repairs the file. That cost is accepted. The repair is not defined here: #374 proposes
+   one for a partial last line at start; with the lock the same test runs at each append.
+6. **Removing a partly written record** follows point 4 of "Order of the record and the forward",
+   with one addition: the bytes a failed write added are removed only if the file is `size_before`
+   plus `k` bytes, `0 < k <= len(line)`, and they are the first `k` bytes of the gate's own line,
+   with `size_before` read after the lock was taken. The gate never truncates below `size_before`,
+   so it cannot remove another gate's record.
+7. **Readers.** The console, `posture`, `audit tail` and `audit verify` read one file, as now. The
+   Hub reader (13.2) refuses a log in which two sessions interleave, because the `seq` of one
+   session then has gaps (`seq_gap`, measured with the real ingest code). The change to 13.2 is a
+   separate DESIGN.md change after 0.2.0 final. Until then a log that two gates share cannot be
+   sent to the Hub, and the release notes say so.
+8. **Limits.** The log and its lock file must be on a local disk of the machine that runs the
+   gates. Network file systems (NFS, SMB, sshfs), folders that a sync client copies between
+   machines, and gates on different machines are not supported; nothing was tested on them, and the
+   gate does not detect them (`os.statvfs` has no member for the file system type). A mount that
+   refuses the lock denies every call; one that accepts it and does not enforce it leaves the chain
+   open to the fork. A gate from before the change takes no lock and can still fork the chain next
+   to a gate that has it, so every gate on one log must have the new version, and the release notes
+   say so. A holder that is suspended and not killed makes the other gates deny calls until it
+   runs; not measured.
+9. **A log that is already broken this way** is never repaired, rewritten, reordered or split by
+   the gate, and `audit verify` keeps failing at the first break. It holds every record as it was
+   written: it forks, it is not rewritten. A person stops every gate that writes it, keeps it and a
+   copy, and points `audit_log` at a new file.
+
+*Time added to an append,* measured in the CI of #396 with 2,000 appends of each kind on a log of
+1,000 records and on one of 182,000 records (100 MB), one run on each system. The last record is
+read with 4,097 bytes from the file on both, so the time does not depend on the size of the log.
+The maximum is the largest of 2,000 on a shared runner.
+
+| System | Log | Without the lock, p50 / max | With the lock, p50 / max |
+|---|---|---|---|
+| Linux, Python 3.12.16 | small | 20 us / 54 us | 35 us / 70 us |
+| | 100 MB | 21 us / 172 us | 35 us / 89 us |
+| macOS, Python 3.12.10 | small | 56 us / 303 us | 122 us / 12,962 us |
+| | 100 MB | 59 us / 952 us | 122 us / 952 us |
+| Windows, Python 3.12.10 | small | 251 us / 6,641 us | 339 us / 5,187 us |
+| | 100 MB | 241 us / 2,351 us | 335 us / 29,828 us |
+
 Chain head is printed at `SESSION_END` and can be anchored externally (git note,
 Vault KV, or a transparency log later). `bawbel-gate audit verify <file>` replays the
 chain. Argument payloads are hashed and not stored: a record holds `args_sha256` only. A
@@ -1087,8 +1296,8 @@ GATE-90 ([#345](https://github.com/bawbel/gate/issues/345)) adds `gate_version` 
 
 ## 9. AVE records: schema 1.3.0
 
-The gate targets AVE records at schema 1.3.0, published by the independent AVE project
-([aveproject/ave](https://github.com/aveproject/ave),
+The gate targets AVE records at schema 1.3.0, published by AVE, a separate project, also
+maintained by the founder of Bawbel ([aveproject/ave](https://github.com/aveproject/ave),
 `schema/ave-record-1.3.0.schema.json`). The gate does not define or extend the AVE schema.
 Record content and the schema belong to AVE; this section states what the gate reads and
 where gate-specific policy lives. No module under `src/` reads an AVE record today:
@@ -1178,6 +1387,17 @@ Stated plainly; these go in public docs, not only here.
    raise attacker cost; they are not information-flow proofs.
 6. **Semantic drift diffing has false negatives.** A payload crafted to survive noise
    suppression is conceivable; `diff: hash` mode exists for zero-tolerance resources.
+7. **A new session starts without the taint of the last one.** Session state is made when
+   the gate starts and is not carried over (11.1). The taint set, `private_touched` and
+   `untrusted_seen` live in the memory of one gate process, and the only thing the gate
+   reads from the audit log at start is the chain head (8.6). The log keeps the records of
+   the earlier session, and no later session reads taint back from them. Something that a
+   tool response stored in one session, such as a file, a note or a memory entry, is
+   therefore not tainted when a later session starts, and a later session gains taint only
+   from what it receives itself. An attack that stores something in one session and uses it
+   in the next gets no help from session taint at the start of the second.
+   `tests/replay/test_session_starts_clean.py` records this. Whether a workspace should keep
+   its taint across sessions is a later design question and is not decided here.
 
 ## 11. Deployment and operations
 
@@ -1584,15 +1804,15 @@ sequential per session and cheap. The hub is stateless above its database; backu
 Mapping of gate controls to frameworks in scope for regulated deployments. Wording is
 indicative; formal control narratives belong in the deployment's own compliance docs.
 
-| Gate control | PCI DSS v4.0 | ISO/IEC 27001:2022 | NIST | NBC TCRMG |
-|---|---|---|---|---|
-| Default-deny capability manifests | 7.2 (least privilege, access by job function) | A.8.2, A.8.3 (privileged access, restriction) | AC-6 (least privilege); AI RMF GOVERN 1.x | access control and least-privilege provisions |
-| Trifecta invariant / human approval | 7.2.4 (review of access), 6.4 (change approval analog) | A.8.2 | AC-6(1), IA-x for NHI actions; AI RMF MANAGE 2.x | operational risk controls for automated processing |
-| Tool schema / remote resource pinning | 6.3.2 (inventory of bespoke and third-party components), 11.5 (change detection) | A.8.9 (configuration mgmt), A.8.32 (change mgmt) | CM-3, SI-7 (software integrity); SSDF PW.4 | third-party / outsourcing risk provisions |
-| Hash-chained audit log | 10.2, 10.3 (audit trail, integrity) | A.8.15 (logging), A.8.16 (monitoring) | AU-2, AU-9 (audit protection) | audit trail requirements |
-| Secret scanning on outbound args | 3.x (protect stored/transmitted account data, supporting) | A.8.24 (crypto key handling, supporting) | SC-8 supporting; SSDF PS.1 | data protection provisions |
-| SIEM/OTel alert classes | 10.4 (review), 12.10 (incident response inputs) | A.5.25, A.8.16 | IR-4, SI-4 | incident management provisions |
-| Learning-mode inventory report | 12.5 (inventory of system components, scoping) | A.5.9 (inventory of assets) | CM-8; AI RMF MAP 1.x | asset and risk identification |
+| Gate control | PCI DSS v4.0 | ISO/IEC 27001:2022 | NIST |
+|---|---|---|---|
+| Default-deny capability manifests | 7.2 (least privilege, access by job function) | A.8.2, A.8.3 (privileged access, restriction) | AC-6 (least privilege); AI RMF GOVERN 1.x |
+| Trifecta invariant / human approval | 7.2.4 (review of access), 6.4 (change approval analog) | A.8.2 | AC-6(1), IA-x for NHI actions; AI RMF MANAGE 2.x |
+| Tool schema / remote resource pinning | 6.3.2 (inventory of bespoke and third-party components), 11.5 (change detection) | A.8.9 (configuration mgmt), A.8.32 (change mgmt) | CM-3, SI-7 (software integrity); SSDF PW.4 |
+| Hash-chained audit log | 10.2, 10.3 (audit trail, integrity) | A.8.15 (logging), A.8.16 (monitoring) | AU-2, AU-9 (audit protection) |
+| Secret scanning on outbound args | 3.x (protect stored/transmitted account data, supporting) | A.8.24 (crypto key handling, supporting) | SC-8 supporting; SSDF PS.1 |
+| SIEM/OTel alert classes | 10.4 (review), 12.10 (incident response inputs) | A.5.25, A.8.16 | IR-4, SI-4 |
+| Learning-mode inventory report | 12.5 (inventory of system components, scoping) | A.5.9 (inventory of assets) | CM-8; AI RMF MAP 1.x |
 
 Framework notes: SOC 2 maps through CC6 (logical access) and CC7 (system operations,
 change detection) via the same rows; not tabulated separately. The AI RMF references

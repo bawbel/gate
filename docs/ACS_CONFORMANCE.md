@@ -74,7 +74,7 @@ different construction, not on the ACS wire), **Yes**.
   audited). The gate has no fail-open path (DESIGN.md 2.3, 5.2). If the gate is ever
   connected to an ACS Observed Agent, that deployment must set `on_decision_failure`
   to deny, or the gate's guarantee does not hold.
-- **ASK timeout.** An unresolved approval in the gate is `deny` (`approval_timeout`).
+- **ASK timeout.** An unresolved approval in the gate is `deny` (`approval_timeout` at a terminal, `approval_unavailable` without one).
   ACS DEFER also defaults `timeout_decision` to `deny`; the gate has no DEFER.
 - **Trifecta.** The gate's third-leg approval is not configurable (DESIGN.md 7.2). ACS
   leaves policy strictness to the deployment: "A permissive Guardian is a conformant
