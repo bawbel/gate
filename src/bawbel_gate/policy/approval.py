@@ -3,6 +3,10 @@
 Called by the mux layer when resolve() returns EFFECT_APPROVE.
 Presents a full-context prompt (tool, secret-redacted args, taint context,
 AVE IDs) and waits for a y/n keystroke with a hard timeout -> deny.
+
+The channel asks only when standard input is a terminal. When it is not (a pipe, a file, the
+stream of messages that an MCP client sends), nobody is asked and nothing is read from standard
+input: the call is denied at once with approval_unavailable (DESIGN.md 7.5).
 """
 
 from __future__ import annotations
@@ -15,6 +19,7 @@ from bawbel_gate._const import (
     APPROVAL_TIMEOUT_DEFAULT_S,
     REASON_APPROVAL_DENIED,
     REASON_APPROVAL_TIMEOUT,
+    REASON_APPROVAL_UNAVAILABLE,
 )
 from bawbel_gate.audit.canonical import canonical_str
 from bawbel_gate.policy.manifest import _secret_scan
@@ -23,6 +28,31 @@ _GRANT_RESPONSES = frozenset({"y", "yes"})
 _DENY_RESPONSES = frozenset({"n", "no"})
 
 _REDACTED = "<redacted:secret>"
+
+_UNAVAILABLE_LINE = (
+    "bawbel-gate: approval unavailable, standard input is not a terminal: call denied\n"
+)
+
+
+def _stdin_is_terminal() -> bool:
+    """True when standard input is a terminal. A missing or closed stream is not one."""
+    stream = sys.stdin
+    if stream is None:
+        return False
+    try:
+        return bool(stream.isatty())
+    except (AttributeError, ValueError, OSError):
+        return False
+
+
+def _read_answer() -> str:
+    """One line of standard input, read from the same binary buffer as the messages of the host
+    (mux/transport.py, _host_lines), so that the two never hold different parts of the stream."""
+    stream = sys.stdin
+    binary = getattr(stream, "buffer", None)
+    if binary is not None:
+        return binary.readline().decode("utf-8", "replace")
+    return stream.readline()
 
 
 def _redact_args(args: dict[str, Any]) -> dict[str, Any]:
@@ -72,15 +102,22 @@ def request_approval(
     output_fn: Callable[[str], None] | None = None,
     input_fn: Callable[[], str] | None = None,
 ) -> str:
-    """Block waiting for human approval. Return REASON_APPROVAL_DENIED or empty string.
+    """Block waiting for human approval. Return a reason, or an empty string when granted.
 
     Returns:
         Empty string "" if approved (proceed).
         REASON_APPROVAL_DENIED if the operator denied.
         REASON_APPROVAL_TIMEOUT if the timeout expired.
+        REASON_APPROVAL_UNAVAILABLE if standard input is not a terminal. Nobody is asked and
+            nothing is read from standard input. `input_fn` is the way a test supplies the answer;
+            `serve` passes none.
     """
     out = output_fn or (lambda msg: sys.stderr.write(msg))  # noqa: E731
     inp = input_fn
+
+    if inp is None and not _stdin_is_terminal():
+        out(_UNAVAILABLE_LINE)
+        return REASON_APPROVAL_UNAVAILABLE
 
     prompt = _format_prompt(tool, args, taint_classes, reason, ave, timeout_s)
     out(prompt)
@@ -98,7 +135,7 @@ def request_approval(
 
     def _read() -> None:
         try:
-            line = sys.stdin.readline()
+            line = _read_answer()
             response_holder.append(line.strip().lower())
         finally:
             done.set()

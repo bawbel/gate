@@ -73,6 +73,7 @@ REASON_GUARD_SECRET_SCAN = "guard:secret_scan"  # nosec B105 # noqa: S105 -- den
 REASON_GUARD_BYTE_CAP = "guard:byte_cap"
 REASON_APPROVAL_TIMEOUT = "approval_timeout"
 REASON_APPROVAL_DENIED = "approval_denied"
+REASON_APPROVAL_UNAVAILABLE = "approval_unavailable"  # DESIGN.md 7.5: standard input is no terminal
 REASON_DRIFT_SUSPENDED = "drift:suspended"
 REASON_PARSE_ERROR = "parse_error"
 REASON_AUDIT_UNAVAILABLE = "audit_unavailable"
