@@ -283,6 +283,7 @@ def test_the_outbox_alone_is_allowed_and_the_three_legs_in_a_row_are_not(driver,
     assert errors == ["approval_unavailable"]
     assert not (work / "sink.txt").exists(), "the report was never sent"
     assert "result" in blocked.responses[9], "the client's next request is answered"
+    assert "approval unavailable, standard input is not a terminal: call denied" in blocked.stderr
     last = [r for r in _audit(work) if r["event"] == "CALL_DECIDED"][-1]
     assert (last["tool"], last["effect"], last["reason"]) == (
         "send_report", "deny", "approval_unavailable")
