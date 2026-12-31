@@ -4,6 +4,8 @@ Runtime enforcement for MCP agents. A deterministic proxy between the agent host
 MCP servers that enforces capability manifests, session taint, and a non-configurable
 rule-of-two trifecta invariant, with a hash-chained audit log.
 
+![Demo of bawbel-gate: an agent and its sub-agent make five tool calls. The gate allows two, denies three, and records each decision in a hash-chained log.](https://raw.githubusercontent.com/bawbel/gate/main/docs/images/gate-demo.gif)
+
 The gate does not read the model's prompts or replies. Every decision is made on structured
 JSON-RPC messages: the tool name, the argument values, the manifest, and the session taint.
 
