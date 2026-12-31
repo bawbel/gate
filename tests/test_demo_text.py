@@ -20,8 +20,8 @@ SHOWED = [
     "Four calls through the gate under a manifest that allows one tool, each one recorded.",
     "A tool description changing after call 3: the gate's second tools/list still shows the text "
     "it took at session start, call 4 goes through, and no DRIFT_DETECTED record is written.",
-    "The outbox tool allowed on its own, then stopped with approval_unavailable after private data and "
-    "untrusted text, and nothing written to sink.txt.",
+    "The outbox tool allowed on its own, then stopped with approval_unavailable after private data "
+    "and untrusted text, and nothing written to sink.txt.",
     "audit verify passing over the log of all three sessions.",
 ]
 LIMITS = [
