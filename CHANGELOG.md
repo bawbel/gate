@@ -11,6 +11,69 @@ itemized here; this file picks up from that baseline.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-31
+
+0.2.0 is the first release of the 0.2 series that is not a release candidate. It is still
+pre-release software: interfaces may change between minor versions. This section lists what
+changed since 0.2.0rc2. The sections of 0.2.0rc1 and 0.2.0rc2 below list the rest, and someone who
+comes from 0.1.0 needs all three: read the entries marked **Behaviour change** in them before you
+upgrade. A server that needs a credential now needs `environment.allow` in its manifest, and a
+`gate.yaml` or a manifest that names the `webhook` or `slack` approval channel is refused.
+
+**What you get compared with 0.2.0rc2.**
+
+- Two gates, or a gate and `bawbel-gate clear`, can write one audit log, and `audit verify`
+  accepts it (#395). Read the limits at the end of this introduction before you rely on it.
+- A line from the host that the gate cannot use no longer ends `serve` and every server with it
+  (#389). The gate drops it with one line on stderr, or answers `-32602`, and goes on.
+- A host that speaks HTTP/2 on standard input, and a server that answers `initialize` with
+  `-32022`, get a message that says so (#378).
+- Learning mode no longer forwards a call to a server that refused its handshake (#390).
+- `learn synthesize` writes `allow` only for a tool whose name says it reads, and `approve` for
+  every other tool (#393). It does not change a draft that you wrote before. Read each `allow` in
+  the drafts you use.
+- The README and DESIGN.md say that a new session starts without the taint of the last one
+  (#401). Nothing changes in the code.
+- A call that needs approval is denied at once, with the new reason `approval_unavailable`, when
+  standard input is not a terminal, which is the case under an MCP client (#408). Every other
+  message is answered. Before, the answer was read from the client's own stream: the client's next
+  message was taken as the answer, and the messages that had already arrived behind the call were
+  lost with it.
+
+**Approvals.** The only approval channel is `terminal`. It asks only when standard input is a
+terminal: it writes the prompt to standard error, `y` or `yes` grants, anything else denies with
+`approval_denied`, and no answer within `approval.timeout_seconds` (120 seconds unless you set it)
+denies with `approval_timeout`. On a terminal, the first line typed after an approval has timed out is
+lost: the gate does not answer it. Under an MCP client standard input is the client's message stream
+and not a terminal, so nobody can answer the prompt. The gate then asks nobody and reads nothing
+as an answer: it denies the call at once with `approval_unavailable`, and answers every other
+message as usual. So under an MCP client every `approve` acts as `deny`: plan for it, and expect
+denials where you expected prompts. The `webhook` and `slack` channels are refused when the gate
+loads its configuration, and the console approval endpoint is not connected to the proxy.
+
+**Servers.** The gate speaks stdio and nothing else, on both sides. It starts each upstream
+server itself, as a local process, from the `command` and `args` of its entry in `gate.yaml`. An
+entry with a `url` and no `command` is refused with `config error: server entry missing required
+field: 'command'`. Only local (stdio) servers can be put behind the gate. It does not sandbox
+the servers it starts.
+
+**A denied approval does not say why it was asked.** When a call needs approval and is denied, the
+audit record carries the reason of the denial and not the reason that asked for the approval (for
+example `trifecta_third_leg`), and `posture` shows 0 trifecta trips for it, because it counts a trip
+only on a call that was approved. So the log does not say which rule asked for the approval (issue
+#158). This is not fixed in 0.2.0.
+
+**A log that two gates share: three limits.**
+
+1. The Hub cannot take such a log yet. The Hub reader refuses records whose `seq` has gaps, and
+   the sessions of two gates interleave in one log.
+2. Every gate that writes one log needs this version. A gate from before takes no lock and can
+   still fork the chain: `audit verify` fails with `prev mismatch` on a log that 0.2.0 and
+   0.2.0rc2 wrote together.
+3. The log and its lock file must be on a local disk of the machine that runs the gates. Network
+   file systems, folders that a sync client copies, and gates on different machines are not
+   supported, and the gate does not detect them.
+
 ### Changed
 
 - **Behaviour change:** two gates, or a gate and `bawbel-gate clear`, can write one `audit_log`
@@ -372,7 +435,8 @@ First release on PyPI: `pip install bawbel-gate`.
   ruleset: required signed commits, required PR review) hygiene that was
   previously either aspirational or entirely absent.
 
-[Unreleased]: https://github.com/bawbel/gate/compare/v0.2.0rc2...HEAD
+[Unreleased]: https://github.com/bawbel/gate/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/bawbel/gate/compare/v0.2.0rc2...v0.2.0
 [0.2.0rc2]: https://github.com/bawbel/gate/compare/v0.2.0rc1...v0.2.0rc2
 [0.2.0rc1]: https://github.com/bawbel/gate/compare/v0.1.0...v0.2.0rc1
 [0.1.0]: https://github.com/bawbel/gate/releases/tag/v0.1.0

@@ -4,6 +4,8 @@ Runtime enforcement for MCP agents. A deterministic proxy between the agent host
 MCP servers that enforces capability manifests, session taint, and a non-configurable
 rule-of-two trifecta invariant, with a hash-chained audit log.
 
+![Demo of bawbel-gate: an agent and its sub-agent make five tool calls. The gate allows two, denies three, and records each decision in a hash-chained log.](https://raw.githubusercontent.com/bawbel/gate/main/docs/images/gate-demo.gif)
+
 The gate does not read the model's prompts or replies. Every decision is made on structured
 JSON-RPC messages: the tool name, the argument values, the manifest, and the session taint.
 
@@ -14,7 +16,7 @@ configuration.
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/bawbel/gate/blob/main/LICENSE)
 [![PyPI](https://img.shields.io/pypi/v/bawbel-gate)](https://pypi.org/project/bawbel-gate/)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://github.com/bawbel/gate/blob/main/pyproject.toml)
-[![Status](https://img.shields.io/badge/status-pre--release%20(0.2.0rc2)-orange)](https://github.com/bawbel/gate#status-020rc2-pre-release)
+[![Status](https://img.shields.io/badge/status-pre--release%20(0.2.0)-orange)](https://github.com/bawbel/gate#status-020-pre-release)
 [![CI](https://github.com/bawbel/gate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/bawbel/gate/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/bawbel/gate/badge)](https://scorecard.dev/viewer/?uri=github.com/bawbel/gate)
 [![Security Policy](https://img.shields.io/badge/security-policy-blue)](https://github.com/bawbel/gate/blob/main/SECURITY.md)
@@ -23,10 +25,9 @@ configuration.
 
 ```bash
 pipx install bawbel-gate
-pipx install bawbel-gate==0.2.0rc2   # the 0.2.0rc2 release candidate
+pipx install bawbel-gate==0.2.0      # exactly this version
 uv tool install bawbel-gate          # an alternative to pipx
 pip install bawbel-gate              # inside a virtualenv
-pip install --pre bawbel-gate        # the 0.2.0rc2 release candidate, inside a virtualenv
 
 bawbel-gate serve --config gate.yaml --learn         # observe, enforce nothing
 bawbel-gate learn synthesize --out manifests/draft/  # draft manifests
@@ -41,7 +42,7 @@ what is not supported yet; [Commands](https://github.com/bawbel/gate#commands) l
 If you try it on your own setup, the [first-run report](https://github.com/bawbel/gate/issues/new?template=first-run-report.yml)
 form asks which step you reached and how long it took. Nothing is collected beyond what you type into it.
 
-## Status: 0.2.0rc2 (pre-release)
+## Status: 0.2.0 (pre-release)
 
 The enforcement core (policy engine, taint tracking, trifecta invariant, audit chain),
 integrity pinning, learning mode, and the embedded console are implemented. The bawbel-hub
@@ -129,8 +130,7 @@ bawbel-gate --version
 `pip install` outside a virtualenv stops with `externally-managed-environment` (PEP 668) on a Python that is marked as
 externally managed, such as the system Python of Ubuntu 24.04.
 
-For the 0.2.0rc2 release candidate: `pipx install bawbel-gate==0.2.0rc2`, or `pip install --pre bawbel-gate` inside a
-virtualenv.
+To install exactly this version, use `pipx install bawbel-gate==0.2.0`.
 
 The MCP client config in step 2 starts `bawbel-gate` by name, so the client needs `bawbel-gate` on its `PATH`. pipx and
 uv put it in a bin directory of their own; if the tool says that directory is not on `PATH`, run `pipx ensurepath` or
@@ -649,6 +649,9 @@ request that added this section.
   `CALL_DECIDED` record with the reason `approval_timeout`, which `posture` does not count. A call
   denied with `approval_unavailable` is counted: `posture` shows it as `approval unavailable`. A
   denied or timed-out approval is recorded as a deny, so it is not counted as a trifecta trip.
+- On a terminal, the first line typed after an approval has timed out is lost: the gate does not
+  answer it. In a check on a pseudo-terminal, three requests sent after the timeout got two
+  answers.
 - An upstream server receives the baseline and the names its manifest lists under
   `environment.allow`, and no other variable of the gate's environment (step 1).
 - The gate does not sandbox the servers it starts: each runs as a child process with the gate's files and
