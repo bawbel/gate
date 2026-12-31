@@ -380,6 +380,11 @@ upstream that fails no longer ends the gate.
   hard-code a test count.
 - Removed the `sandboxing` package keyword: the gate is not a sandbox.
 
+### Security
+
+- In 0.1.0 the tool-schema pin under `subject` was not enforced
+  ([GHSA-mwjv-hwhv-jqhj](https://github.com/bawbel/gate/security/advisories/GHSA-mwjv-hwhv-jqhj)).
+
 ## [0.1.0] - 2026-10-11
 
 First release on PyPI: `pip install bawbel-gate`.
