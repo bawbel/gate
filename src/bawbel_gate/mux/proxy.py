@@ -57,6 +57,7 @@ from bawbel_gate._const import (
 from bawbel_gate.audit.canonical import canonical_bytes
 from bawbel_gate.audit.writer import AuditWriter
 from bawbel_gate.console.state import ConsoleState
+from bawbel_gate.audit.errors import describe_failure
 from bawbel_gate.integrity.pinning import detect_drift
 from bawbel_gate.learn.recorder import LearnRecorder
 from bawbel_gate.mux.config import GateConfig
@@ -104,6 +105,31 @@ _NO_ENVIRONMENT_MEMBER_HINT = (
     "member; list the variables it needs in environment.allow"
 )
 _IN_FLIGHT_MESSAGE = "bawbel-gate: upstream unavailable; the call may have reached the server"
+
+
+class SessionNotStarted(Exception):
+    """The audit log could not take SESSION_START (or a DRIFT_DETECTED record written while the
+    servers start), so no session was opened (DESIGN.md 8.6, rule 4 of "Two gates on one audit
+    file"). The upstream servers the gate had started are already ended. `reason` is one phrase
+    that names why, with no path and no text from the log."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+class _StartWriter:
+    """The writer as the start of a session sees it: a record that cannot be written ends the
+    start, with the reason, and not with whatever error the write raised."""
+
+    def __init__(self, writer: AuditWriter) -> None:
+        self._writer = writer
+
+    def append(self, event: dict) -> str:
+        try:
+            return self._writer.append(event)
+        except Exception as exc:  # fail closed: whatever stopped the record, no session starts
+            raise SessionNotStarted(describe_failure(exc)) from None
 
 
 class _UpstreamFailure(Exception):
@@ -169,12 +195,26 @@ def run_learn(
 # ---------------------------------------------------------------------------
 
 def _bootstrap(cfg: GateConfig, console_state: ConsoleState | None, *, enforce: bool):
+    """Start the servers and open the session. If SESSION_START cannot be written, end the servers
+    that were started and raise SessionNotStarted: no session starts (DESIGN.md 8.6, rule 4)."""
+    procs: dict[str, subprocess.Popen] = {}
+    try:
+        return _open_session(cfg, console_state, enforce, procs)
+    except SessionNotStarted:
+        _stop_upstreams(procs)
+        raise
+
+
+def _open_session(
+    cfg: GateConfig, console_state: ConsoleState | None, enforce: bool,
+    procs: dict[str, subprocess.Popen],
+):
     session = SessionState()
     manifests: dict[str, Manifest] = {}
-    procs: dict[str, subprocess.Popen] = {}
     call_ids: dict[str, "itertools.count[int]"] = {}
     merged_tools: list[dict] = []
     writer = AuditWriter.from_existing(cfg.audit_log)
+    start_writer = _StartWriter(writer)
 
     unavailable: set[str] = set()
 
@@ -211,7 +251,7 @@ def _bootstrap(cfg: GateConfig, console_state: ConsoleState | None, *, enforce: 
 
                 if enforce and manifest.tool_schema_integrity:
                     try:
-                        _check_drift(manifest, server_cfg.name, live_tools, session, writer)
+                        _check_drift(manifest, server_cfg.name, live_tools, session, start_writer)
                     except UnicodeEncodeError:  # a lone surrogate: the list cannot be hashed
                         raise _UpstreamFailure(_NOT_TEXT) from None
                     except RecursionError:
@@ -260,7 +300,7 @@ def _bootstrap(cfg: GateConfig, console_state: ConsoleState | None, *, enforce: 
     if console_state is not None:
         console_state.sessions[session.session_id] = session
 
-    writer.append({
+    start_writer.append({
         "ts": _now_iso(),
         "session": session.session_id,
         "event": EVENT_SESSION_START,
@@ -373,7 +413,7 @@ def _tools_of(response: dict) -> list[dict]:
 
 def _check_drift(
     manifest: Manifest, server: str, live_tools: list[dict],
-    session: SessionState, writer: AuditWriter,
+    session: SessionState, writer: AuditWriter | _StartWriter,
 ) -> None:
     drift = detect_drift(live_tools, manifest.tool_schema_integrity)
     if not drift.drifted:
@@ -454,14 +494,19 @@ def _refuse_unsolicited(proc: subprocess.Popen, server: str, upstream_message) -
     warn(f"upstream {server}: refused server-to-client request {str(method)[:64]!r}")
 
 
-def _shutdown(ctx: _ProxyContext) -> None:
-    for proc in ctx.procs.values():
+def _stop_upstreams(procs: dict[str, subprocess.Popen]) -> None:
+    """Close the input of each upstream server, give it two seconds to end, then terminate it."""
+    for proc in procs.values():
         with contextlib.suppress(BrokenPipeError, OSError):
             proc.stdin.close()
         with contextlib.suppress(subprocess.TimeoutExpired):
             proc.wait(timeout=2)
         if proc.poll() is None:
             proc.terminate()
+
+
+def _shutdown(ctx: _ProxyContext) -> None:
+    _stop_upstreams(ctx.procs)
     try:
         head = ctx.writer.append({
             "ts": _now_iso(),
@@ -469,7 +514,7 @@ def _shutdown(ctx: _ProxyContext) -> None:
             "event": EVENT_SESSION_END,
         })
     except Exception as exc:  # the writer may be stopped (DESIGN.md 8.6, point 4)
-        warn(f"the audit record of the session end could not be written ({type(exc).__name__})")
+        warn(f"the audit record of the session end could not be written ({describe_failure(exc)})")
         return
     sys.stderr.write(f"bawbel-gate: session end -- chain head {head}\n")
 
@@ -851,7 +896,7 @@ def _record_before_forward(
         _audit_call(ctx, server, tool, decision, args, manifest, taint=taint)
     except Exception as exc:  # fail closed: whatever stopped the record, nothing is forwarded
         warn(
-            f"the audit record could not be written ({type(exc).__name__}), so the call was "
+            f"the audit record could not be written ({describe_failure(exc)}), so the call was "
             f"not forwarded and was denied with {REASON_AUDIT_UNAVAILABLE}"
         )
         return False
@@ -871,7 +916,7 @@ def _record_denial(
         _audit_call(ctx, server, tool, decision, args, manifest, taint=taint)
     except Exception as exc:  # the call was denied already; only the record is missing
         warn(
-            f"the audit record of a denied call could not be written ({type(exc).__name__}); "
+            f"the audit record of a denied call could not be written ({describe_failure(exc)}); "
             f"the denial stands"
         )
 

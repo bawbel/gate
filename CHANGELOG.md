@@ -13,6 +13,30 @@ itemized here; this file picks up from that baseline.
 
 ### Changed
 
+- **Behaviour change:** two gates, or a gate and `bawbel-gate clear`, can write one `audit_log`
+  without breaking its hash chain (#395, DESIGN.md 8.6). Each append takes an exclusive lock on
+  `<audit_log>.lock`, reads the last record of the log again from the end of the file, writes one
+  record after it and lets go, so `audit verify` accepts a log that several processes wrote. A gate
+  used to read the chain head once, when it started, and `audit verify` failed with `prev mismatch`
+  on the log of a second gate or of a `clear` that ran in between. The lock is `fcntl.flock` on
+  Linux and macOS and `msvcrt.locking` on Windows, standard library only. A gate waits for it for
+  at most 2 seconds, a constant and not a setting; then the call is denied with `audit_unavailable`,
+  one line goes to stderr and the gate goes on. `clear` in the same case exits with an error and
+  writes nothing. The lock file is not followed through a symbolic link.
+  If `SESSION_START` cannot be written, because the lock is not free in 2 seconds, the lock file
+  cannot be used, or the log ends in a line with no newline, `serve` starts no session: it ends
+  the servers it had started, writes one line to stderr that names the reason, and exits with
+  status 1. A `SESSION_END` that cannot be written gives one line on stderr and no change of exit
+  status. A log that ends in an incomplete line, or whose last line is not a record, is not appended
+  to and not repaired: the line names the byte at which that line starts, and every gate on that
+  log denies the calls it would forward until a person cuts the file there. A gate used to append
+  to an incomplete last line when it started.
+  Three limits go with it. A log that two gates share cannot be sent to the Hub yet: the Hub reader
+  refuses records whose `seq` has gaps, and the sessions of two gates interleave in one log. Every
+  gate that writes one log must have this version: a gate from before takes no lock and can still
+  fork the chain. The log and its lock file must be on a local disk of the machine that runs the
+  gates; network file systems, folders that a sync client copies, and gates on different machines
+  are not supported, and the gate does not detect them.
 - **Behaviour change:** a line from the host that the gate cannot use no longer ends `serve`
   (#389, DESIGN.md 3.3). A line that is not UTF-8, that is nested too deeply to read or that holds
   a number with too many digits is dropped with one stderr line that says which, and so is a
