@@ -796,9 +796,10 @@ the model's prompts or replies.
 ## Related projects
 
 - [AVE](https://aveproject.org): AVE is an open classification of agent attack behavior. It was
-  started, and is currently maintained, by the maintainer of Bawbel. It has its own
-  [repository and rules](https://github.com/aveproject/ave/blob/main/GOVERNANCE.md), and any tool
-  can use it. bawbel-gate enforces against it (`bawbel-gate harden --ave`). The repository is
+  started by the founder of Bawbel, who
+  [still maintains it](https://github.com/aveproject/ave/blob/main/GOVERNANCE.md). It has its own
+  repository and rules, and any tool can use it. bawbel-gate enforces against it
+  (`bawbel-gate harden --ave`). The repository is
   [aveproject/ave](https://github.com/aveproject/ave).
 - [bawbel-scanner](https://pypi.org/project/bawbel-scanner/) - static detection
   for agent codebases, MCP configs, and server cards.
