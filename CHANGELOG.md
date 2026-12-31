@@ -11,7 +11,7 @@ itemized here; this file picks up from that baseline.
 
 ## [Unreleased]
 
-## [0.2.0] - 2027-01-03
+## [0.2.0] - 2026-12-31
 
 0.2.0 is the first release of the 0.2 series that is not a release candidate. It is still
 pre-release software: interfaces may change between minor versions. This section lists what
