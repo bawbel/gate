@@ -63,6 +63,7 @@ from bawbel_gate.learn.recorder import LearnRecorder
 from bawbel_gate.mux.config import GateConfig
 from bawbel_gate.mux.namespace import from_namespaced, to_namespaced
 from bawbel_gate.mux.session import SessionState
+from bawbel_gate.mux.stop import mark_ending
 from bawbel_gate.mux.environment import build_upstream_env, names_passed
 from bawbel_gate.mux.transport import (
     HOST_CALL_WITHOUT_ID, TOO_DEEP, UnreadableMessage, deny_response, read_host_messages,
@@ -162,6 +163,7 @@ def run_enforce(
     except KeyboardInterrupt:
         pass
     finally:
+        mark_ending()  # from here a SIGTERM does not interrupt the end (DESIGN.md 6.2)
         _shutdown(ctx)
 
 
@@ -186,6 +188,7 @@ def run_learn(
     except KeyboardInterrupt:
         pass
     finally:
+        mark_ending()
         recorder.flush(obs_path)
         _shutdown(ctx)
 
