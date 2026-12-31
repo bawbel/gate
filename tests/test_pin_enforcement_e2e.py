@@ -3,8 +3,8 @@
 1. A pin stored under `subject` (DESIGN.md 4.1, capability-manifest/v1) is read by the loader, and
    a server whose tools/list does not match it is suspended at session start.
 2. `verify --accept` writes the pin under `subject`, and `serve` starts on the file it wrote.
-3. `serve` writes the mode banner and the stop message to stderr. Its stdout carries JSON-RPC,
-   plus the console URL line when `--console` is given.
+3. `serve` writes the mode banner, the stop message and, with `--console`, the console URL line
+   to stderr. Its stdout carries JSON-RPC, with `--console` as without it.
 """
 
 from __future__ import annotations
@@ -15,6 +15,8 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from click.testing import CliRunner
@@ -101,19 +103,65 @@ class TestServeOutputStreams:
         assert "mode active" in proc.stderr
         assert "mode active" not in proc.stdout
 
-    def test_the_console_url_is_the_only_stdout_line_that_is_not_json_rpc(self, tmp_path):
+    @pytest.mark.parametrize("extra", [[], ["--learn"]], ids=["enforce", "learn"])
+    def test_with_the_console_every_stdout_line_is_json_rpc(self, tmp_path, extra):
         manifest = manifest_with_pin(tmp_path, pin_tool_schema(live_tools()))
         gate_yaml = write_gate_yaml(tmp_path, manifest)
-        proc = run_cli("serve", "--config", str(gate_yaml), "--console", "127.0.0.1:0",
+        proc = run_cli("serve", "--config", str(gate_yaml), *extra, "--console", "127.0.0.1:0",
                        cwd=tmp_path, stdin=session_input())
         assert proc.returncode == 0, proc.stderr
-        other = []
-        for line in proc.stdout.splitlines():
-            try:
-                json.loads(line)
-            except ValueError:
-                other.append(line)
-        assert len(other) == 1 and other[0].startswith("console: http://127.0.0.1:"), other
+        replies = [json.loads(line) for line in proc.stdout.splitlines()]  # a non-JSON line raises
+        assert replies and all(r.get("jsonrpc") == "2.0" for r in replies), proc.stdout
+        assert {r["id"] for r in replies} == {1, 2}
+        assert "console:" not in proc.stdout and "?t=" not in proc.stdout
+
+    @pytest.mark.parametrize("extra", [[], ["--learn"]], ids=["enforce", "learn"])
+    def test_with_the_console_stderr_holds_the_console_url_line_once(self, tmp_path, extra):
+        manifest = manifest_with_pin(tmp_path, pin_tool_schema(live_tools()))
+        gate_yaml = write_gate_yaml(tmp_path, manifest)
+        proc = run_cli("serve", "--config", str(gate_yaml), *extra, "--console", "127.0.0.1:0",
+                       cwd=tmp_path, stdin=session_input())
+        assert proc.returncode == 0, proc.stderr
+        lines = [line for line in proc.stderr.splitlines() if line.startswith("console: ")]
+        assert len(lines) == 1, proc.stderr
+        url = urlsplit(lines[0][len("console: "):])
+        assert url.scheme == "http" and url.hostname == "127.0.0.1" and url.port, lines[0]
+        assert parse_qs(url.query)["t"][0], lines[0]
+        assert "mode active" in proc.stderr
+
+    def test_the_url_on_stderr_opens_the_console_while_the_gate_serves(self, tmp_path):
+        manifest = manifest_with_pin(tmp_path, pin_tool_schema(live_tools()))
+        gate_yaml = write_gate_yaml(tmp_path, manifest)
+        proc = subprocess.Popen(
+            [*CLI, "serve", "--config", str(gate_yaml), "--console", "127.0.0.1:0"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            cwd=tmp_path,
+        )
+        watchdog = threading.Timer(30, proc.kill)
+        watchdog.start()
+        try:
+            proc.stdin.write(session_input())
+            proc.stdin.flush()
+            line = ""
+            while not line.startswith("console: "):
+                line = proc.stderr.readline()
+                assert line, "stderr ended before the console URL line"
+            url = urlsplit(line[len("console: "):].strip())
+            token = parse_qs(url.query)["t"][0]
+            request = urllib.request.Request(
+                f"http://{url.netloc}/v1/state", headers={"Authorization": f"Bearer {token}"},
+            )
+            with urllib.request.urlopen(request, timeout=10) as response:
+                assert response.status == 200
+                json.loads(response.read())
+            out, _ = proc.communicate(timeout=30)  # closes stdin: the host session ends
+        finally:
+            watchdog.cancel()
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+        assert proc.returncode == 0
+        assert all(json.loads(line)["jsonrpc"] == "2.0" for line in out.splitlines()), out
 
     @pytest.mark.parametrize("extra", [[], ["--learn"]], ids=["enforce", "learn"])
     def test_a_stop_before_the_session_loop_writes_the_stop_message_to_stderr(
