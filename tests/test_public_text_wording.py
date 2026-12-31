@@ -44,11 +44,11 @@ def test_no_file_of_the_repository_contains_the_phrase_the_wording_test_looks_fo
 
 AVE_GOVERNANCE = "https://github.com/aveproject/ave/blob/main/GOVERNANCE.md"
 AVE_SENTENCE = (
-    "AVE is an open classification of agent attack behavior. It was started, and is currently "
-    "maintained, by the maintainer of Bawbel. It has its own "
-    f"[repository and rules]({AVE_GOVERNANCE}), and any tool can use it."
+    "AVE is an open classification of agent attack behavior. It was started by the founder of "
+    f"Bawbel, who [still maintains it]({AVE_GOVERNANCE}). It has its own repository and rules, "
+    "and any tool can use it."
 )
-AVE_SEPARATE = "separate project, also maintained by the maintainer of Bawbel"
+AVE_SEPARATE = "separate project, also maintained by the founder of Bawbel"
 
 
 def _flat(path: Path) -> str:
@@ -79,7 +79,7 @@ def test_no_other_document_repeats_the_sentence_about_who_maintains_ave():
     found = [
         str(path.relative_to(REPO_ROOT))
         for path in _markdown_documents()
-        if path.name != "README.md" and "is currently maintained, by the maintainer" in _flat(path)
+        if path.name != "README.md" and "It was started by the founder of Bawbel" in _flat(path)
     ]
     assert not found, "documents that repeat the README sentence: " + ", ".join(found)
 
