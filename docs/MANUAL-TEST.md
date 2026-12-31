@@ -239,6 +239,80 @@ for line in open(sys.argv[1]):
         print(r["seq"], r["event"], r.get("tool", "-"), r.get("effect", "-"), r.get("reason", "-"))
 EOF
 
+cat > ptyserve.py <<'EOF'
+"""Run a command with a pseudo-terminal as its standard input, and type a session on it.
+   usage: python3 msgs.py ... | python3 ptyserve.py ANSWER COMMAND ...
+   The messages are read from this program's standard input and typed one line at a time. The
+   last message must be the call that needs approval. When the approval prompt shows on the
+   command's standard error, ANSWER (y or n) is typed; with none, nothing is typed and the call
+   waits for its timeout. The command's standard output is copied to this program's standard
+   output. Its standard error is written to the file named by ERR_FILE, if that is set."""
+import os
+import pty
+import subprocess
+import sys
+import termios
+import threading
+import time
+
+PROMPT = b"Grant? [y/N]:"
+answer, command = sys.argv[1], sys.argv[2:]
+master, slave = pty.openpty()
+attributes = termios.tcgetattr(slave)
+attributes[3] &= ~termios.ECHO
+termios.tcsetattr(slave, termios.TCSANOW, attributes)
+proc = subprocess.Popen(command, stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+os.close(slave)
+err = bytearray()
+
+
+def copy_out():
+    for chunk in iter(lambda: proc.stdout.read1(4096), b""):
+        sys.stdout.buffer.write(chunk)
+        sys.stdout.buffer.flush()
+
+
+def collect_err():
+    for chunk in iter(lambda: proc.stderr.read1(4096), b""):
+        err.extend(chunk)
+
+
+def wait_for(text, seconds):
+    end = time.monotonic() + seconds
+    while text not in err and time.monotonic() < end:
+        time.sleep(0.05)
+
+
+threads = [threading.Thread(target=copy_out), threading.Thread(target=collect_err)]
+for thread in threads:
+    thread.start()
+for line in sys.stdin:
+    os.write(master, line.encode("utf-8"))
+    time.sleep(0.3)
+wait_for(PROMPT, 20)
+if answer == "none":
+    wait_for(b"approval timeout", 60)
+else:
+    os.write(master, (answer + "\n").encode("utf-8"))
+    time.sleep(1.5)
+for _ in range(2):
+    try:
+        os.write(master, b"\x04")
+    except OSError:  # the command has ended and closed its end (macOS)
+        break
+    time.sleep(0.3)
+try:
+    proc.wait(timeout=30)
+except subprocess.TimeoutExpired:
+    proc.kill()
+for thread in threads:
+    thread.join(timeout=5)
+os.close(master)
+if os.environ.get("ERR_FILE"):
+    with open(os.environ["ERR_FILE"], "wb") as handle:
+        handle.write(bytes(err))
+EOF
+
 cat > attack.py <<'EOF'
 """Build a damaged copy of an audit log.  usage: attack.py MODE SRC DST
    edit     change the effect of record 3                      (verify must reject)
@@ -706,7 +780,7 @@ Captured:
 
 ### STEP P-03  an approve grant waits for the operator; a refusal or silence denies
 
-**Proves** a call whose grant says approve is held until the operator answers on stdin; no answer within the timeout is a deny
+**Proves** a call whose grant says approve is held until the operator answers at the terminal; no answer within the timeout is a deny, and with no terminal the call is denied at once
 
 **Needs** A-02
 
@@ -714,7 +788,7 @@ Captured:
 
 ```bash
 rm -f audit-approve.jsonl
-(python3 msgs.py call:github__create_pull_request:'{"title":"t"}'; echo y) | bawbel-gate serve -c gate-approve.yaml 2>approve-err.txt | python3 summ.py -q
+python3 msgs.py call:github__create_pull_request:'{"title":"t"}' | ERR_FILE=approve-err.txt python3 ptyserve.py y bawbel-gate serve -c gate-approve.yaml | python3 summ.py -q
 grep -E 'APPROVAL REQUIRED|Reason:' approve-err.txt
 ```
 
@@ -728,14 +802,16 @@ bawbel-gate: APPROVAL REQUIRED
 
 **Pass if** the prompt 'APPROVAL REQUIRED' on stderr and a result line 'ok: create_pull_request' after the answer y
 
-**Negative** the answer n gives -32031 approval_denied; silence for longer than 5 s gives -32031 approval_timeout
+**Negative** the answer n gives -32031 approval_denied; silence for longer than 5 s gives -32031 approval_timeout; messages from a pipe give -32031 approval_unavailable
 
 ```bash
 rm -f audit-approve.jsonl
 echo "--- answer n"
-(python3 msgs.py call:github__create_pull_request:'{"title":"t"}'; echo n) | bawbel-gate serve -c gate-approve.yaml 2>/dev/null | python3 summ.py -q
-echo "--- no answer for 8 s (the timeout is 5 s)"
-(python3 msgs.py call:github__create_pull_request:'{"title":"t"}'; sleep 8) | bawbel-gate serve -c gate-approve.yaml 2>/dev/null | python3 summ.py -q
+python3 msgs.py call:github__create_pull_request:'{"title":"t"}' | python3 ptyserve.py n bawbel-gate serve -c gate-approve.yaml 2>/dev/null | python3 summ.py -q
+echo "--- no answer (the timeout is 5 s)"
+python3 msgs.py call:github__create_pull_request:'{"title":"t"}' | python3 ptyserve.py none bawbel-gate serve -c gate-approve.yaml 2>/dev/null | python3 summ.py -q
+echo "--- no terminal: the messages come from a pipe"
+python3 msgs.py call:github__create_pull_request:'{"title":"t"}' | bawbel-gate serve -c gate-approve.yaml 2>/dev/null | python3 summ.py -q
 ```
 
 Captured:
@@ -743,8 +819,10 @@ Captured:
 ```text
 --- answer n
 3 ERROR -32031 approval_denied
---- no answer for 8 s (the timeout is 5 s)
+--- no answer (the timeout is 5 s)
 3 ERROR -32031 approval_timeout
+--- no terminal: the messages come from a pipe
+3 ERROR -32031 approval_unavailable
 ```
 
 **Cleanup** none
@@ -839,7 +917,7 @@ stdout lines that are not JSON: 0
 
 ```bash
 rm -f audit.jsonl
-(python3 msgs.py call:github__get_issue:'{"n":1}' call:github__create_pull_request:'{"title":"t"}'; echo y) | bawbel-gate serve -c gate.yaml 2>serve-err.txt | python3 summ.py -q
+python3 msgs.py call:github__get_issue:'{"n":1}' call:github__create_pull_request:'{"title":"t"}' | ERR_FILE=serve-err.txt python3 ptyserve.py y bawbel-gate serve -c gate.yaml | python3 summ.py -q
 grep 'Reason:' serve-err.txt
 python3 auditsum.py audit.jsonl
 ```
@@ -924,7 +1002,7 @@ Captured:
 
 ```bash
 rm -f audit.jsonl
-(python3 msgs.py call:github__get_issue:'{"n":1}' call:github__create_pull_request:'{"title":"t"}'; echo y) | bawbel-gate serve -c gate.yaml >/dev/null 2>&1
+python3 msgs.py call:github__get_issue:'{"n":1}' call:github__create_pull_request:'{"title":"t"}' | python3 ptyserve.py y bawbel-gate serve -c gate.yaml >/dev/null 2>&1
 bawbel-gate audit verify audit.jsonl
 python3 auditsum.py audit.jsonl
 ```
@@ -1077,7 +1155,7 @@ anchor found: 0
 
 ```bash
 rm -f audit.jsonl
-(python3 msgs.py call:github__get_issue:'{"n":1}' call:github__create_pull_request:'{"title":"t"}'; echo y) | bawbel-gate serve -c gate.yaml >/dev/null 2>&1
+python3 msgs.py call:github__get_issue:'{"n":1}' call:github__create_pull_request:'{"title":"t"}' | python3 ptyserve.py y bawbel-gate serve -c gate.yaml >/dev/null 2>&1
 SID=$(python3 -c "import json; print(json.loads(open('audit.jsonl').readline())['session'])")
 echo "$SID" > session.txt
 bawbel-gate clear --session "$SID" --confirm --audit-log audit.jsonl | sed -n 1p

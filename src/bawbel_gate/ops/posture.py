@@ -32,6 +32,9 @@ class PostureStats:
     # server name -> the variable names that upstream was started with, from the last
     # SESSION_START record that carries `upstream_env` (DESIGN.md 8.5, 8.6). Names only.
     upstream_env:      dict[str, list[str]] = field(default_factory=dict)
+    # Calls denied with `approval_unavailable`: the call needed an approval and standard input was
+    # not a terminal (DESIGN.md 7.5). They are denials, and are counted in `deny_count` too.
+    approval_unavailable: int = 0
 
 
 def _upstream_env_names(value: object) -> dict[str, list[str]] | None:
@@ -65,6 +68,7 @@ def compute_posture(audit_log: Path) -> PostureStats:
         EVENT_CALL_DECIDED,
         EVENT_DRIFT_DETECTED,
         EVENT_SESSION_START,
+        REASON_APPROVAL_UNAVAILABLE,
         REASON_GUARD_SECRET_SCAN,
         REASON_TRIFECTA_THIRD_LEG,
     )
@@ -76,6 +80,7 @@ def compute_posture(audit_log: Path) -> PostureStats:
     drift_events = 0
     secret_scan_hits = 0
     approval_timeouts = 0
+    approval_unavailable = 0
     chain_gaps = 0
     session_count = 0
     upstream_env: dict[str, list[str]] = {}
@@ -110,6 +115,8 @@ def compute_posture(audit_log: Path) -> PostureStats:
                 deny_count += 1
                 if reason == REASON_GUARD_SECRET_SCAN:
                     secret_scan_hits += 1
+                elif reason == REASON_APPROVAL_UNAVAILABLE:
+                    approval_unavailable += 1
 
         elif event == EVENT_DRIFT_DETECTED:
             drift_events += 1
@@ -128,6 +135,7 @@ def compute_posture(audit_log: Path) -> PostureStats:
         chain_gaps=chain_gaps,
         session_count=session_count,
         upstream_env=upstream_env,
+        approval_unavailable=approval_unavailable,
     )
 
 
@@ -148,11 +156,12 @@ def render_posture_report(stats: PostureStats, fmt: str = "text") -> str:
         f"  total   : {total:>6}",
         "",
         "SECURITY EVENTS",
-        f"  trifecta trips     : {stats.trifecta_trips:>4}",
-        f"  drift events       : {stats.drift_events:>4}",
-        f"  secret scan hits   : {stats.secret_scan_hits:>4}",
-        f"  approval timeouts  : {stats.approval_timeouts:>4}",
-        f"  chain gaps         : {stats.chain_gaps:>4}",
+        f"  trifecta trips       : {stats.trifecta_trips:>4}",
+        f"  drift events         : {stats.drift_events:>4}",
+        f"  secret scan hits     : {stats.secret_scan_hits:>4}",
+        f"  approval timeouts    : {stats.approval_timeouts:>4}",
+        f"  approval unavailable : {stats.approval_unavailable:>4}",
+        f"  chain gaps           : {stats.chain_gaps:>4}",
         "",
         f"Sessions tracked: {stats.session_count}",
     ]
