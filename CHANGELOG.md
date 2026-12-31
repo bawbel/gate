@@ -11,7 +11,7 @@ itemized here; this file picks up from that baseline.
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-31
+## [0.2.0] - 2027-01-03
 
 0.2.0 is the first release of the 0.2 series that is not a release candidate. It is still
 pre-release software: interfaces may change between minor versions. This section lists what
@@ -55,6 +55,12 @@ server itself, as a local process, from the `command` and `args` of its entry in
 entry with a `url` and no `command` is refused with `config error: server entry missing required
 field: 'command'`. Only local (stdio) servers can be put behind the gate. It does not sandbox
 the servers it starts.
+
+**A denied approval does not say why it was asked.** When a call needs approval and is denied, the
+audit record carries the reason of the denial and not the reason that asked for the approval (for
+example `trifecta_third_leg`), and `posture` shows 0 trifecta trips for it, because it counts a trip
+only on a call that was approved. So the log does not say which rule asked for the approval (issue
+#158). This is not fixed in 0.2.0.
 
 **A log that two gates share: three limits.**
 
