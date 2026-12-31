@@ -11,10 +11,8 @@ TRY_IT = (REPO_ROOT / "docs" / "TRY-IT.md").read_text(encoding="utf-8")
 CHANGELOG = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
 
 PIPX = "pipx install bawbel-gate"
-PIPX_RC = "pipx install bawbel-gate==0.2.0rc2"
 UV = "uv tool install bawbel-gate"
 PIP = "pip install bawbel-gate"
-PIP_RC = "pip install --pre bawbel-gate"
 
 
 def _first_bash_block(text: str) -> str:
@@ -49,10 +47,10 @@ def test_the_first_code_block_of_the_readme_leads_with_pipx():
     assert block.splitlines()[0].strip() == PIPX
 
 
-def test_the_first_code_block_keeps_the_release_candidate_lines():
+def test_the_first_code_block_has_no_line_for_a_release_candidate():
+    """A final release installs without `--pre`, so the README has no line that needs it."""
     block = _first_bash_block(README)
-    assert "release candidate" in _line_of(block, PIPX_RC)[1]
-    assert "release candidate" in _line_of(block, PIP_RC)[1]
+    assert "--pre" not in block and "release candidate" not in block, block
 
 
 def test_the_install_section_leads_with_pipx():
@@ -61,10 +59,9 @@ def test_the_install_section_leads_with_pipx():
     assert block.splitlines()[0].strip() == PIPX
 
 
-def test_the_install_section_keeps_the_release_candidate_commands():
+def test_the_install_section_has_no_command_for_a_release_candidate():
     section = " ".join(_install_section().split())
-    assert re.search(r"release candidate: `" + re.escape(PIPX_RC) + "`", section)
-    assert f"`{PIP_RC}`" in section
+    assert "--pre" not in section and "release candidate" not in section, section
 
 
 def test_the_install_section_says_the_client_needs_bawbel_gate_on_path():
