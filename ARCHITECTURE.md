@@ -192,7 +192,7 @@ not implemented (DESIGN.md 14.3). See the bawbel-hub project entry below.
 Each project: what it is, what it consumes, what it produces, and the interface it is
 held to.
 
-### ave (Layer 1, independent project aveproject/ave; live)
+### ave (Layer 1, separate project, also maintained by the maintainer of Bawbel, aveproject/ave; live)
 
 The standard, governed separately from Bawbel. CWE-shaped behavioral class definitions
 for agentic-system vulnerabilities, scored with OWASP AIVSS v0.8. Records can carry a
