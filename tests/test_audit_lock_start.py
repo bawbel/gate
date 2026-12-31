@@ -108,7 +108,8 @@ def _is_running(pid: int) -> bool:
         return False
     except PermissionError:
         return True
-    return _state(pid) != "Z"  # a process that has ended and is not yet collected is not running
+    # not running: ended and not yet collected ("Z"), or ended between the two steps ("")
+    return _state(pid) not in ("Z", "")
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the state is read from /proc or ps")
