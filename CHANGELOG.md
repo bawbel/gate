@@ -11,6 +11,17 @@ itemized here; this file picks up from that baseline.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Behaviour change:** a gate that is stopped with `SIGTERM` ends its session as it does on
+  `SIGINT` (#417, DESIGN.md 6.2). It ends the upstream servers, writes `SESSION_END`, prints the
+  chain head to stderr and exits with status 0, with and without `--learn`. Before, it was killed
+  by the signal: status -15 on Linux, and no `SESSION_END`, so a log of a stopped gate looked like
+  the log of one that failed. After the first `SIGTERM` the gate has 5 seconds, and 2 more for each
+  upstream server, to finish. When that has passed it writes one line to stderr and exits with
+  status 1. A `SIGTERM` during the end does not interrupt it. No other signal is handled: `SIGHUP`
+  and `SIGKILL` still end the gate without `SESSION_END`.
+
 ## [0.2.0] - 2026-12-31
 
 0.2.0 is the first release of the 0.2 series that is not a release candidate. It is still

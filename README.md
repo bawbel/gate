@@ -629,6 +629,11 @@ request that added this section.
   version: a gate from before takes no lock and can still fork the chain. A log that two gates
   share cannot be sent to the Hub yet, because the Hub reader refuses the gaps in `seq` that two
   sessions in one log leave.
+- A log that does not end with `SESSION_END` means that the gate was stopped from outside or
+  failed: nothing in the log says which. The end of input, `SIGINT` and `SIGTERM` write
+  `SESSION_END` and exit with status 0. `SIGKILL` and `SIGHUP` end the gate without it, and so does
+  `terminate()` on Windows, which runs no code of the process. After the first `SIGTERM` the gate
+  has 5 seconds, and 2 more for each upstream server, to finish, and then exits with status 1.
 - The gate sets no time limit on an upstream. A server that reads a call and never answers holds
   the gate: in a check with a stand-in server that sleeps, a call to another server sent after it
   was not answered after 8 seconds.
