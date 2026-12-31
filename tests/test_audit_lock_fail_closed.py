@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from bawbel_gate._const import JSONRPC_DENY_CODE
@@ -32,6 +33,7 @@ from tests.test_audit_two_gates import (
 PROBE = Path(lock_probe.__file__)
 UNAVAILABLE = "audit_unavailable"
 HALF_A_RECORD = b'{"seq":9,"ts":"2026-12-29T09:14:03.220Z","session":"s","event":"CALL_DE'
+LINE_WAIT_SECONDS = 5.0  # the line on stderr is waited for this long
 
 
 def _lock_path(audit: Path) -> Path:
@@ -56,6 +58,21 @@ def _audit_lines(gate: _Gate) -> list[str]:
     return [line for line in gate.stderr if "audit" in line.lower()]
 
 
+def _wait_for_audit_lines(gate: _Gate, count: int) -> list[str]:
+    """The audit lines on stderr, once there are `count` of them or after LINE_WAIT_SECONDS.
+
+    The answer to a call is read from stdout and the stderr of the gate is read by another thread
+    of the helper, so on a busy machine the line can come after the answer. Counting right after
+    the answer is a race in the test: the gate has written the line, and the test has not read it.
+    """
+    deadline = time.monotonic() + LINE_WAIT_SECONDS
+    lines = _audit_lines(gate)
+    while len(lines) < count and time.monotonic() < deadline:
+        time.sleep(0.05)
+        lines = _audit_lines(gate)
+    return lines
+
+
 def _assert_denied_as_unavailable(answer: dict) -> None:
     assert "error" in answer, f"the call was answered with a result: {answer}"
     assert answer["error"]["code"] == JSONRPC_DENY_CODE, answer
@@ -74,7 +91,7 @@ class TestALockThatIsNotFree:
             answer = _call_answer(gate, 4)  # waits for the lock for as long as the limit allows
             _assert_denied_as_unavailable(answer)
             assert [a["text"] for a in gate.forwarded()] == ["one-3"]
-            assert len(_audit_lines(gate)) == lines_before + 1
+            assert len(_wait_for_audit_lines(gate, lines_before + 1)) == lines_before + 1
         finally:
             holder.kill()
             holder.wait()
