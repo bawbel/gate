@@ -43,7 +43,8 @@ upgrade. A server that needs a credential now needs `environment.allow` in its m
 **Approvals.** The only approval channel is `terminal`. It asks only when standard input is a
 terminal: it writes the prompt to standard error, `y` or `yes` grants, anything else denies with
 `approval_denied`, and no answer within `approval.timeout_seconds` (120 seconds unless you set it)
-denies with `approval_timeout`. Under an MCP client standard input is the client's message stream
+denies with `approval_timeout`. On a terminal, the first line typed after an approval has timed out is
+lost: the gate does not answer it. Under an MCP client standard input is the client's message stream
 and not a terminal, so nobody can answer the prompt. The gate then asks nobody and reads nothing
 as an answer: it denies the call at once with `approval_unavailable`, and answers every other
 message as usual. So under an MCP client every `approve` acts as `deny`: plan for it, and expect

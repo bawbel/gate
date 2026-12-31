@@ -649,6 +649,9 @@ request that added this section.
   `CALL_DECIDED` record with the reason `approval_timeout`, which `posture` does not count. A call
   denied with `approval_unavailable` is counted: `posture` shows it as `approval unavailable`. A
   denied or timed-out approval is recorded as a deny, so it is not counted as a trifecta trip.
+- On a terminal, the first line typed after an approval has timed out is lost: the gate does not
+  answer it. In a check on a pseudo-terminal, three requests sent after the timeout got two
+  answers.
 - An upstream server receives the baseline and the names its manifest lists under
   `environment.allow`, and no other variable of the gate's environment (step 1).
 - The gate does not sandbox the servers it starts: each runs as a child process with the gate's files and
