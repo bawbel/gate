@@ -248,7 +248,10 @@ else:
     os.write(master, (answer + "\n").encode("utf-8"))
     time.sleep(1.5)
 for _ in range(2):
-    os.write(master, b"\x04")
+    try:
+        os.write(master, b"\x04")
+    except OSError:  # the command has ended and closed its end (macOS)
+        break
     time.sleep(0.3)
 try:
     proc.wait(timeout=30)

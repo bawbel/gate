@@ -82,10 +82,16 @@ class _OnATerminal:
         return self.answers()
 
     def end(self) -> None:
-        """End of input twice: a reader that is still waiting for an answer takes the first."""
+        """End of input twice: a reader that is still waiting for an answer takes the first.
+
+        When the gate has ended after the first, writing again to the terminal fails on macOS
+        (Input/output error, the other end is closed) and is not an error of the test."""
         try:
             for _ in range(2):
-                os.write(self.master, b"\x04")
+                try:
+                    os.write(self.master, b"\x04")
+                except OSError:
+                    break
                 time.sleep(0.3)
             self.proc.wait(timeout=WAIT)
         finally:
