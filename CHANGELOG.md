@@ -34,21 +34,21 @@ upgrade. A server that needs a credential now needs `environment.allow` in its m
   the drafts you use.
 - The README and DESIGN.md say that a new session starts without the taint of the last one
   (#401). Nothing changes in the code.
-- A change for the worse under an MCP client: an `approve` decision now loses every message that
-  the gate had already received, and not only the next one (see Approvals).
+- A call that needs approval is denied at once, with the new reason `approval_unavailable`, when
+  standard input is not a terminal, which is the case under an MCP client (#408). Every other
+  message is answered. Before, the answer was read from the client's own stream: the client's next
+  message was taken as the answer, and the messages that had already arrived behind the call were
+  lost with it.
 
-**Approvals.** The only approval channel is `terminal`: the gate writes the prompt to standard
-error and reads the answer from standard input. Under an MCP client nobody can answer the prompt,
-because standard input is the client's message stream. The client's next message is read as the
-answer, the call is denied with the reason `approval_denied`, and that message gets no response.
-So does every message that the gate had already received behind it: a client that sends several
-requests without waiting for their answers gets no response to any of them. In 0.2.0rc2 only the
-next message was lost; since #389 the rest of what had arrived is lost too. If the client sends
-nothing more, the call waits for `approval.timeout_seconds` (120 seconds unless you set it) and is
-denied with `approval_timeout`. So under an MCP client every `approve` acts as `deny`: plan for
-it, and expect denials where you expected prompts. The `webhook` and `slack` channels are refused
-when the gate loads its configuration, and the console approval endpoint is not connected to the
-proxy.
+**Approvals.** The only approval channel is `terminal`. It asks only when standard input is a
+terminal: it writes the prompt to standard error, `y` or `yes` grants, anything else denies with
+`approval_denied`, and no answer within `approval.timeout_seconds` (120 seconds unless you set it)
+denies with `approval_timeout`. Under an MCP client standard input is the client's message stream
+and not a terminal, so nobody can answer the prompt. The gate then asks nobody and reads nothing
+as an answer: it denies the call at once with `approval_unavailable`, and answers every other
+message as usual. So under an MCP client every `approve` acts as `deny`: plan for it, and expect
+denials where you expected prompts. The `webhook` and `slack` channels are refused when the gate
+loads its configuration, and the console approval endpoint is not connected to the proxy.
 
 **Servers.** The gate speaks stdio and nothing else, on both sides. It starts each upstream
 server itself, as a local process, from the `command` and `args` of its entry in `gate.yaml`. An

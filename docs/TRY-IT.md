@@ -405,13 +405,15 @@ has the rest of how the two fit together. This page uses only the two scanner co
 ## Limits
 
 - **Alpha.** 0.2.x, pre-release. Interfaces may change between minor versions.
-- **The record comes after the call.** The gate forwards a call to the upstream first and appends its audit record after. A call that was
-  forwarded can leave no record if the process stops between the two.
+- **The record comes before the forward, and says what was decided.** The gate writes the audit record of a call before it sends the call
+  to the upstream, so a call that was forwarded has a record. The record says that the gate decided to forward the call and was about to. It
+  does not say that the upstream received it, ran it or succeeded. If the record cannot be written, the call is not forwarded and is denied
+  with `audit_unavailable`.
 - **`audit verify` has limits.** It accepts a log whose `seq` numbers skip when the hashes still link. It does not detect records cut off the
   end of the file, or a log rewritten from one record onward with every later hash recomputed. The README ("Verifying a log you did not write")
   says how to keep the head somewhere the gate host cannot rewrite.
 - **Approvals under an MCP client deny.** The terminal approval channel cannot be answered when an MCP client launches the gate, so every
-  `approve` resolves to `deny`. The `webhook` and `slack` channels are not implemented.
+  `approve` is denied at once, with `approval_unavailable`. The `webhook` and `slack` channels are not implemented.
 - **`posture` shows a partial picture.** The gate writes 5 of its 11 event types, and `posture` counts only from those (scene 9).
 - **Tool descriptions are read once.** The gate reads a server's tool descriptions when a session starts and does not look again. A
   description that changes during a session is not caught.

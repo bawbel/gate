@@ -31,7 +31,7 @@ versioned, public interface. No layer reaches around another.
 │           hosted API offline (host does not resolve)   │     │           │
 │           corpus: api.aveproject.org, an AVE service   │     │           │
 ├────────────────────────────────────────────────────────┤     ▼           │
-│ LAYER 2.5 bawbel-gate                    [alpha 0.1.0] │  classes     findings
+│ LAYER 2.5 bawbel-gate                    [alpha 0.2.0] │  classes     findings
 │           runtime enforcement: manifests, taint,       │  → rules     → decisions
 │           trifecta invariant, audit chain              │  → stanzas   → audit chains
 ├────────────────────────────────────────────────────────┤  → pins      → new class
@@ -67,7 +67,7 @@ flowchart TB
     end
     subgraph L2["Layers 2 / 2.5 · detection and enforcement"]
         SCN["bawbel-scanner<br/>v1.3.0 · LIVE"]
-        GATE["bawbel-gate<br/>alpha 0.1.0 · M5, M7 partial"]
+        GATE["bawbel-gate<br/>alpha 0.2.0 · M5, M7 partial"]
     end
     subgraph EDGE["edge surfaces"]
         IDE["vscode-bawbel"]
@@ -194,7 +194,7 @@ held to.
 
 ### ave (Layer 1, separate project, also maintained by the founder of Bawbel, aveproject/ave; live)
 
-The standard, governed separately from Bawbel. CWE-shaped behavioral class definitions
+The standard, a separate project, also maintained by the founder of Bawbel. CWE-shaped behavioral class definitions
 for agentic-system vulnerabilities, scored with OWASP AIVSS v0.8. Records can carry a
 provenance vector (where in the context supply chain the class enters) and a trifecta
 profile (which legs make it exploitable). The executable mitigation stanza
@@ -219,7 +219,7 @@ hook, and CI job; emits JSON and SARIF.
 - **Interface:** CLI contract + SARIF 2.1.0; secret-detector set shared with the gate
   as a library, not forked.
 
-### bawbel-gate (Layer 2.5, alpha 0.1.0 on PyPI, M5 and M7 partial)
+### bawbel-gate (Layer 2.5, alpha 0.2.0, pre-release, M5 and M7 partial)
 
 Runtime enforcement. MCP multiplexer proxy enforcing capability manifests, session
 taint, and the rule-of-two trifecta invariant, with a hash-chained audit log,
