@@ -134,7 +134,7 @@ will be updated at the 1.0 release.
 
 | Version | Supported |
 |---|---|
-| Latest release (0.1.x) | yes |
+| Latest release (0.2.x) | yes |
 | Earlier releases | no; upgrade to the latest release |
 | `main`, `develop` (unreleased) | best effort |
 

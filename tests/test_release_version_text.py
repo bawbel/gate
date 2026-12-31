@@ -73,7 +73,7 @@ def test_the_changelog_links_compare_each_version_with_the_one_before():
 
 
 def test_the_try_it_page_says_which_release_series_it_targets():
-    assert f"alpha software ({SERIES}.x, pre-release)" in TRY_IT
+    assert f"**alpha software** ({SERIES}.x, pre-release)" in TRY_IT
     assert f"- **Alpha.** {SERIES}.x, pre-release." in TRY_IT
 
 
