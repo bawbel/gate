@@ -24,6 +24,8 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
 from tests.fixtures import stay_alive_server
 from tests.pin_helpers import CLI, FAKE_SERVER, manifest_with_pin
 from tests.test_audit_lock_fail_closed import HALF_A_RECORD, _hold, _lock_path
@@ -106,7 +108,22 @@ def _is_running(pid: int) -> bool:
         return False
     except PermissionError:
         return True
-    return _state(pid) != "Z"  # a process that has ended and is not yet collected is not running
+    # not running: ended and not yet collected ("Z"), or ended between the two steps ("")
+    return _state(pid) not in ("Z", "")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the state is read from /proc or ps")
+class TestAProcessThatHasJustEnded:
+    """Between `os.kill(pid, 0)` and the read of the state, the process may end. There is then no
+    /proc entry and `ps` prints nothing: the state is empty, and an empty state is an ended process
+    (issue #410)."""
+
+    def test_an_empty_state_is_not_running(self, monkeypatch):
+        monkeypatch.setattr(sys.modules[__name__], "_state", lambda pid: "")
+        assert not _is_running(os.getpid())
+
+    def test_a_process_that_is_running_is_running(self):
+        assert _is_running(os.getpid())
 
 
 def _assert_upstream_ended(start: _Start) -> None:
