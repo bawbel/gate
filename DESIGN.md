@@ -862,7 +862,7 @@ Events, exhaustively:
 | `APPROVAL_GRANTED` / `APPROVAL_DENIED` / `APPROVAL_TIMEOUT` | approval channel | resume or reject pending call |
 | `DRIFT_DETECTED` | integrity verifier | suspend server per `on_drift` |
 | `SESSION_CLEAR` | operator CLI | reset taint, audit |
-| `SESSION_END` | transport close | final audit record, chain head printed |
+| `SESSION_END` | transport close, `SIGINT`, `SIGTERM` | final audit record, chain head printed |
 
 These are the events of the state machine. The gate writes five of them as audit records
 (8.6): `SESSION_START`, `DRIFT_DETECTED`, `SESSION_CLEAR` and `SESSION_END`, and a
@@ -870,6 +870,25 @@ These are the events of the state machine. The gate writes five of them as audit
 other names, `TOOL_LIST`, `CALL_RECEIVED`, `RESPONSE_RECEIVED`, `APPROVAL_GRANTED`,
 `APPROVAL_DENIED` and `APPROVAL_TIMEOUT`, are defined in `_const.py` and are not written
 anywhere.
+
+**How a session ends.** Three things end a session: the host closes standard input, and the gate
+receives `SIGINT` or `SIGTERM`. In each, the gate ends its upstream servers (it closes their input
+and terminates a server that is still running 2 seconds later), writes `SESSION_END`, writes one
+line with the chain head to stderr, and exits with status 0. A signal interrupts the gate wherever
+it waits, for the host, for an upstream server or for an approval. A call that is waiting for an
+upstream server gets no answer. This holds for `serve` with and without `--learn`.
+
+After the first `SIGTERM` the gate has a limit for the end: 5 seconds, and 2 seconds more for each
+upstream server. When the limit has passed, the gate tries for half a second to write one line to
+stderr that says so, and exits with status 1, with whatever it had written to the log by then. The
+limit is there because the end can wait for ever on something outside the gate, such as a stderr
+that is a full pipe that nobody reads. A second `SIGTERM`, or any `SIGTERM` that arrives while the
+gate is already ending, does not interrupt the end and does not move the limit.
+
+The gate handles no other signal. `SIGKILL` cannot be handled. On Windows, `Popen.terminate()` and
+`os.kill(pid, SIGTERM)` end a process with `TerminateProcess`, which runs no code of that process,
+so a gate stopped that way writes no `SESSION_END`. A log that does not end with `SESSION_END`
+means that the gate was stopped from outside or failed: nothing in the log says which.
 
 Rejected calls return a JSON-RPC error with a structured, non-negotiable message:
 `{"code": -32031, "message": "bawbel-gate: denied", "data": {"reason": "...", "ave": [...]}}`.
