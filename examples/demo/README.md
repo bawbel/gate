@@ -15,7 +15,7 @@ output that `demo.sh` shows comes from a run of the command printed above it.
 
 ```bash
 cd examples/demo
-./demo.sh                  # about 5 seconds
+./demo.sh                  # a few seconds
 DEMO_PAUSE=2 ./demo.sh     # a 2 second pause after each caption and each command
 DEMO_PAUSE=2 DEMO_END_PAUSE=6 ./demo.sh   # and hold the last screen for 6 seconds
 ```
@@ -30,13 +30,14 @@ screen is relative.
 | 1 | `bawbel scan stub-server.json` | the scanner's real result for the file that lists the three stubs' tools. At the version this was written against it reports no findings |
 | 2 | `gate.a.yaml`: the gate with one stub server (`notes`) and a manifest that allows one tool | calls go through, and each is recorded |
 | 3 | the same session, a description change after call 3 | see the next section |
-| 4 | `gate.b.yaml`: three stubs, one per leg (private data, untrusted text, send out) | the outbox tool alone is allowed. Read notes, then fetch the page, then send the report: the third call is denied with `approval_denied` and nothing is written to `sink.txt` |
+| 4 | `gate.b.yaml`: three stubs, one per leg (private data, untrusted text, send out) | the outbox tool alone is allowed. Read notes, then fetch the page, then send the report: the third call is denied at once with `approval_unavailable`, nobody is asked, the client's next request is answered, and nothing is written to `sink.txt` |
 | 5 | `bawbel-gate audit verify gate.audit.jsonl` | `ok: 14 records, chain intact` for the three sessions |
 | last | text | what the demo does not show |
 
-**The approval limit, stated as the main README states it.** Under an MCP client the terminal approval prompt cannot be answered,
-so every `approve` resolves to `deny` (see "Approvals" in the main README). The driver sends its next request at once, as a client
-does, and that request gets no answer. The gate's prompt text says `denied by operator`. No person was asked.
+**What happens to an approval under an MCP client.** The terminal approval channel asks only when standard input is a terminal (see
+"Approvals" in the main README). Under an MCP client standard input is the client's message stream, so the gate asks nobody and
+denies the call at once with `approval_unavailable`. The driver sends its next request right after the call, as a client does, and
+the gate answers it. The gate's stderr line says `approval unavailable, standard input is not a terminal: call denied`.
 
 ## What the gate does when a tool's description changes during a session
 
@@ -68,14 +69,14 @@ change with it.
 - Four calls through the gate under a manifest that allows one tool, each one recorded.
 - A tool description changing after call 3: the gate's second tools/list still shows the text it took at session start, call
   4 goes through, and no DRIFT_DETECTED record is written.
-- The outbox tool allowed on its own, then stopped with approval_denied after private data and untrusted text, and nothing
-  written to sink.txt.
+- The outbox tool allowed on its own, then denied at once with approval_unavailable after private data and untrusted text:
+  nobody was asked, the client's next request was answered, and nothing was written to sink.txt.
 - audit verify passing over the log of all three sessions.
 
 ## Limits of this demo
 
 - A real MCP client or a real MCP server. The driver and the stubs are scripts.
-- A person answering the approval prompt. Under an MCP client it resolves to deny.
+- A person answering the approval prompt at a terminal. Under an MCP client the gate asks nobody and denies the call at once.
 - Calls that never reach the gate: a host talking to a server directly, A2A, gRPC, REST, message brokers, and model traffic.
   The gate sees MCP calls routed through it, and no more.
 - A log that was cut at the end, or rewritten with every later hash recomputed: audit verify passes both (README, "Verifying

@@ -20,19 +20,25 @@ SHOWED = [
     "Four calls through the gate under a manifest that allows one tool, each one recorded.",
     "A tool description changing after call 3: the gate's second tools/list still shows the text "
     "it took at session start, call 4 goes through, and no DRIFT_DETECTED record is written.",
-    "The outbox tool allowed on its own, then stopped with approval_denied after private data and "
-    "untrusted text, and nothing written to sink.txt.",
+    "The outbox tool allowed on its own, then denied at once with approval_unavailable after "
+    "private data and untrusted text: nobody was asked, the client's next request was answered, "
+    "and nothing was written to sink.txt.",
     "audit verify passing over the log of all three sessions.",
 ]
 LIMITS = [
     "A real MCP client or a real MCP server. The driver and the stubs are scripts.",
-    "A person answering the approval prompt. Under an MCP client it resolves to deny.",
+    "A person answering the approval prompt at a terminal. Under an MCP client the gate asks "
+    "nobody and denies the call at once.",
     "Calls that never reach the gate: a host talking to a server directly, A2A, gRPC, REST, "
     "message brokers, and model traffic. The gate sees MCP calls routed through it, and no more.",
     "A log that was cut at the end, or rewritten with every later hash recomputed: audit verify "
     'passes both (README, "Verifying a log you did not write").',
     "Windows, or any machine other than the one this ran on.",
 ]
+# Sentences that described approvals before the gate stopped asking when there is no terminal.
+OLD_APPROVAL_TEXT = ("approval_denied", "denied by operator", "was consumed", "gets no answer",
+                     "resolves to deny", "cannot be answered")
+NEW_APPROVAL_TEXT = ("approval_unavailable", "asks nobody", "answered")
 # What the README says about a description that changes during a session, and the line of
 # proxy.py each statement rests on: (line range, text that must be on those lines).
 CITED = {(252, 254): "_check_drift", (492, 492): "notification", (581, 581): "merged_tools",
@@ -106,3 +112,12 @@ def test_the_readme_names_the_test_that_checks_the_behaviour_it_describes():
     section = _section("What the gate does when a tool's description changes during a session")
     assert "tests/test_demo_driver.py" in section
     assert "checks this behaviour" in section
+
+
+def test_the_demo_says_nobody_is_asked_and_every_message_is_answered():
+    for name in ("demo.sh", "README.md"):
+        text = " ".join((DEMO / name).read_text(encoding="utf-8").split())
+        for old in OLD_APPROVAL_TEXT:
+            assert old not in text, f"{name} still says {old!r}"
+        for new in NEW_APPROVAL_TEXT:
+            assert new in text, f"{name} does not say {new!r}"

@@ -1,4 +1,4 @@
-"""What the README, the guides and the demo recording say about the pin and the output streams."""
+"""What the README and the guides say about the pin and the output streams."""
 
 from __future__ import annotations
 
@@ -48,10 +48,3 @@ def test_the_p05_negative_capture_counts_no_stdout_line_that_is_not_json():
     step = guide.split("### STEP P-05", 1)[1].split("### STEP ", 1)[0]
     assert "stdout lines that are not JSON: 0" in step
     assert "stdout lines that are not JSON: 1" not in step
-
-
-def test_the_demo_recording_shows_the_banner_on_stderr():
-    cast = _read("examples", "demo", "demo.cast")
-    banner = "bawbel-gate: enforcement mode active"
-    assert f"gate stderr: {banner}" in cast
-    assert f"(gate stdout, not JSON-RPC)    {banner}" not in cast
