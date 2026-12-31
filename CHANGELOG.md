@@ -11,6 +11,14 @@ itemized here; this file picks up from that baseline.
 
 ## [Unreleased]
 
+### Changed
+
+- **Behaviour change:** `serve --console` writes the console URL line to standard error, where
+  0.2.0 wrote it to standard output (#421, DESIGN.md 13.1). With `--console`, in enforce and in
+  learn mode, every line on standard output of a tested session is a JSON-RPC message. The URL,
+  the token, the port and the bind address are the same. Migration: a script that read the
+  `console: http://...` line from standard output reads it from standard error.
+
 ## [0.2.0] - 2026-12-31
 
 0.2.0 is the first release of the 0.2 series that is not a release candidate. It is still

@@ -341,7 +341,7 @@ bawbel-gate learn synthesize --out manifests/
 bawbel-gate serve --config gate.yaml --console 127.0.0.1:7317
 ```
 
-Expected output (the banner is on stderr, the console URL on stdout):
+Expected output (both lines are on stderr):
 
 ```
 console: http://127.0.0.1:7317/?t=<token>

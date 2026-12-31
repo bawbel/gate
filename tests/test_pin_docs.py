@@ -36,7 +36,7 @@ def test_each_coverage_row_that_names_tests_names_files_that_exist():
 
 def test_the_testing_guide_lists_the_console_url_before_the_banner():
     guide = _read("docs", "TESTING.md")
-    heading = "Expected output (the banner is on stderr, the console URL on stdout):"
+    heading = "Expected output (both lines are on stderr):"
     block = guide.split(heading, 1)[1].split("```", 2)[1]
     lines = [line for line in block.splitlines() if line.strip()]
     assert lines[0].startswith("console: http://")
@@ -48,3 +48,18 @@ def test_the_p05_negative_capture_counts_no_stdout_line_that_is_not_json():
     step = guide.split("### STEP P-05", 1)[1].split("### STEP ", 1)[0]
     assert "stdout lines that are not JSON: 0" in step
     assert "stdout lines that are not JSON: 1" not in step
+
+
+def test_the_readme_says_the_console_url_line_is_on_stderr_and_not_on_stdout():
+    readme = _read("README.md")
+    section = readme.split("### 8. Embedded console", 1)[1].split("\n### ", 1)[0]
+    assert "as one line on standard error" in " ".join(section.split())
+    assert "not written to standard output" in " ".join(section.split())
+    assert "console URL line to stdout" not in readme
+    assert "Clean stdout with `--console`" not in readme
+
+
+def test_the_design_rule_for_the_console_line_says_standard_error():
+    design = " ".join(_read("DESIGN.md").split())
+    rule = "prints it once, as one line on standard error (`console: http://127.0.0.1:7317/?t=...`)"
+    assert rule in design
