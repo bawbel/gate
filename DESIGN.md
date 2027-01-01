@@ -602,7 +602,7 @@ integrity_watch:
       "additionalProperties": false,
       "required": ["name", "effect"],
       "properties": {
-        "name": {"type": "string", "pattern": "^([a-zA-Z0-9_]+|\\*)$"},
+        "name": {"type": "string", "pattern": "^([a-zA-Z0-9_.-]+|\\*)$"},
         "effect": {"$ref": "#/$defs/effect"},
         "conditions": {
           "type": "object",
@@ -724,6 +724,11 @@ Notes on the schema:
 - `instruction_authority` is enforced indirectly in v1: it selects which default taint
   rules the gate synthesizes when a manifest omits `taint_rules` (a component with
   `none` and `untrusted_content: true` gets the standard downgrade set injected).
+- `grants.tools[].name` is a string of ASCII letters, digits, `_`, `.` and `-`, or `*` alone.
+  It is compared with the tool name as text and nothing else (5.2, step 1). `.` and `-` are
+  characters of the name. They are not a wildcard, a separator or a range, so the grant
+  `list.files` matches the tool `list.files` and no other. `*` alone is the wildcard, and no
+  other string is.
 
 ## 5. Policy semantics
 
@@ -744,7 +749,7 @@ are a static upper bound on session capability. `bawbel-gate lint` can therefore
 
 For a call to `{server}__{tool}` with arguments `args`:
 
-1. **Match.** Select the grant whose `name` matches `tool`. Exact match beats `*`.
+1. **Match.** Select the grant whose `name` is equal, as text, to `tool`. Exact match beats `*`.
    Two exact matches for the same name is a manifest validation error (F811 analog).
 2. **No match.** Effect is `deny`. (A well-formed manifest ends with `name: "*",
    effect: deny`, but the gate does not rely on it.)
@@ -970,30 +975,31 @@ comes from its name and from nothing else:
 - `allow` when the name has a read word as a whole part and has no word for a change. The
   read words are `get`, `list`, `read`, `search`, `find`, `fetch`, `view`, `show`,
   `describe` and `count`.
-- `approve` for every other tool: a name with no read word, a name that has a read word and
-  a word for a change (`get_and_delete`), and a name the rule does not read. The words for a
-  change are `add`, `append`, `apply`, `approve`, `assign`, `cancel`, `clear`, `clone`,
-  `commit`, `copy`, `create`, `delete`, `deploy`, `destroy`, `disable`, `download`, `drop`,
-  `edit`, `enable`, `eval`, `exec`, `execute`, `flush`, `grant`, `insert`, `install`,
-  `invoke`, `kill`, `merge`, `modify`, `mount`, `move`, `notify`, `patch`, `post`,
-  `publish`, `purge`, `push`, `put`, `reject`, `remove`, `rename`, `replace`, `reset`,
-  `restart`, `revoke`, `run`, `save`, `send`, `set`, `submit`, `terminate`, `transfer`,
-  `trigger`, `truncate`, `uninstall`, `unmount`, `update`, `upload`, `upsert`, `wipe` and
-  `write`.
+- `approve` for every other tool that gets a grant: a name with no read word, and a name that
+  has a read word and a word for a change (`get_and_delete`). The words for a change are
+  `add`, `append`, `apply`, `approve`, `assign`, `cancel`, `clear`, `clone`, `commit`, `copy`,
+  `create`, `delete`, `deploy`, `destroy`, `disable`, `download`, `drop`, `edit`, `enable`,
+  `eval`, `exec`, `execute`, `flush`, `grant`, `insert`, `install`, `invoke`, `kill`, `merge`,
+  `modify`, `mount`, `move`, `notify`, `patch`, `post`, `publish`, `purge`, `push`, `put`,
+  `reject`, `remove`, `rename`, `replace`, `reset`, `restart`, `revoke`, `run`, `save`,
+  `send`, `set`, `submit`, `terminate`, `transfer`, `trigger`, `truncate`, `uninstall`,
+  `unmount`, `update`, `upload`, `upsert`, `wipe` and `write`.
 
 A name is split into parts on `_`, `-` and `.`, on a change from lower case to upper case
 (`getAndDelete`), on the end of a run of capitals (`HTTPGet` is `HTTP` and `Get`) and
 between letters and digits (`Delete2`). A part matches a word only as a whole and in any
 case: `commits` is not `commit`, so `list_commits` is `allow`, and `settings` is not `set`.
 A name that is empty, is not text, or holds a character other than an ASCII letter, a digit,
-`_`, `-` and `.` is not read, and its tool is `approve`. The rule does not look at the
-trifecta flags of the draft.
+`_`, `-` and `.` is not read. Those are the characters that a grant name may hold (4.2), so a
+name that the rule does not read cannot be a grant name: its tool gets no grant, and `*` covers
+it. Standard error gets one line for each such tool, which names the server and holds the first
+80 characters of the name, escaped. The rule does not look at the trifecta flags of the draft.
 
 Each `approve` grant has a comment on the line above it that says why: the name has no read
-word, or it has a word for a change (the word is named), or it holds a character the rule
-does not read. The comment is made of fixed words and of words from the two lists above, and
-holds no character of the tool name. The banner of the draft states the rule, and the
-summary line that `learn synthesize` prints counts the `allow` and the `approve` grants.
+word, or it has a word for a change (the word is named). The comment is made of fixed words
+and of words from the two lists above, and holds no character of the tool name. The banner of
+the draft states the rule, and the summary line that `learn synthesize` prints counts the
+`allow` and the `approve` grants and the tools that got no grant.
 
 The rule reads a name, and a name is a claim by the server: a tool with a read name can
 still change things, and a draft is not a policy. A person decides each `allow`. The rule is
