@@ -584,7 +584,9 @@ the session, which ends when the client disconnects.
 ### 8. Embedded console
 
 `bawbel-gate serve --console 127.0.0.1:7317` starts a loopback HTTP server. A
-random bearer token is printed once at startup. Endpoints:
+random bearer token is printed once at startup, as one line on standard error:
+`console: http://127.0.0.1:7317/?t=<token>`. The line is not written to standard output,
+which carries the JSON-RPC messages to the host. Endpoints:
 
 | Endpoint | Method | Description |
 |---|---|---|
@@ -663,8 +665,6 @@ request that added this section.
   preface (`PRI * HTTP/2.0`) gets exit status 1, and the last stderr line says it needs MCP over
   HTTP/2. A server that answers `initialize` with `-32022` is suspended with a line that names
   the versions it lists: the gate does not retry with another version.
-- Do not use `--console` under an MCP client: it writes the console URL line to stdout, the
-  JSON-RPC channel.
 - Argument text: the audit log holds the unsalted hash only, the approval prompt shows values
   (see Approvals), and `serve` starts no OTel exporter.
 
@@ -674,10 +674,6 @@ request that added this section.
   `-32601`, and the gate advertises only the `tools` capability, so resources and prompts
   are not reachable through the gate (DESIGN.md 3.3).
 - Transports other than stdio, on either side of the gate.
-- Clean stdout with `--console`. The console URL with its token is written to stdout, the
-  JSON-RPC channel, and clients log it as a parse error ([#28](https://github.com/bawbel/gate/issues/28)).
-  The mode banner is written to stderr, and so is the stop message of an interrupt before the
-  message loop starts.
 - Error responses for malformed JSON-RPC from the client. A line that is not JSON is
   dropped with a stderr warning: no response, no audit record.
 - Fleet ingest from gates to bawbel-hub. Gates do not send records yet, and the hub has
