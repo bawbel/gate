@@ -32,6 +32,7 @@ itemized here; this file picks up from that baseline.
   upstream server, to finish. When that has passed it writes one line to stderr and exits with
   status 1. A `SIGTERM` during the end does not interrupt it. No other signal is handled: `SIGHUP`
   and `SIGKILL` still end the gate without `SESSION_END`.
+
 ### Changed
 
 - **Behaviour change:** `serve --console` writes the console URL line to standard error, where
