@@ -73,6 +73,7 @@ from bawbel_gate.ops.otel import emit_alert_event, record_decision_span
 from bawbel_gate.policy.approval import request_approval
 from bawbel_gate.policy.engine import Decision, resolve
 from bawbel_gate.policy.manifest import Manifest, load_manifest
+from bawbel_gate.policy.unmatched import grants_matching_no_tool, warning_lines
 
 
 @dataclass
@@ -235,6 +236,7 @@ def _open_session(
                 f"in the gate's environment, so it was not passed"
             )
         live_tools: list[dict] = []
+        tools_answered = False  # tools/list was answered with a result (DESIGN.md 5.4)
         proc: subprocess.Popen | None = None
         step = "initialize"
         try:
@@ -251,6 +253,7 @@ def _open_session(
                     {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
                 )
                 live_tools = _tools_of(tools_resp)
+                tools_answered = isinstance(tools_resp.get("result"), dict)
 
                 if enforce and manifest.tool_schema_integrity:
                     try:
@@ -290,6 +293,9 @@ def _open_session(
 
         if session.is_suspended(server_cfg.name):
             continue
+
+        if tools_answered:
+            _warn_grants_matching_no_tool(server_cfg.name, manifest, live_tools)
 
         for tool in live_tools:
             if enforce:
@@ -397,6 +403,18 @@ def _spawn(command: str, args: list[str], env: dict[str, str]) -> subprocess.Pop
         raise _UpstreamFailure(_NOT_FOUND) from None
     except OSError as exc:
         raise _UpstreamFailure(_NOT_STARTED, detail=type(exc).__name__) from None
+
+
+def _warn_grants_matching_no_tool(server: str, manifest: Manifest, live_tools: list[dict]) -> None:
+    """One stderr line for each grant other than `*` that names no tool of `live_tools` (5.4).
+
+    Nothing is decided here: the lines are text, and the effect of every call is the one 5.2 gives.
+    """
+    rules = grants_matching_no_tool(
+        (grant.name for grant in manifest.grants), (tool["name"] for tool in live_tools),
+    )
+    for line in warning_lines("server", server, rules, "the tools/list answer"):
+        warn(line)
 
 
 def _tools_of(response: dict) -> list[dict]:
