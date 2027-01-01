@@ -378,7 +378,12 @@ def _warn_grants_matching_no_tool(
     """
     from bawbel_gate.policy.unmatched import grants_matching_no_tool, quote, warning_lines
 
-    grants = (manifest_raw.get("grants") or {}).get("tools") or []
+    # verify applies no schema to the manifest (DESIGN.md 5.4): any shape under `grants` is
+    # possible, and what is not a mapping with a list of grants holds no rule.
+    section = manifest_raw.get("grants")
+    grants = section.get("tools") if isinstance(section, dict) else None
+    if not isinstance(grants, list):
+        grants = []
     names = [g["name"] for g in grants if isinstance(g, dict) and isinstance(g.get("name"), str)]
     offered = [t["name"] for t in tools if isinstance(t, dict) and isinstance(t.get("name"), str)]
     rules = grants_matching_no_tool(names, offered)
