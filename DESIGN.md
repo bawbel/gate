@@ -1468,6 +1468,7 @@ fails the pipeline. Treat approval regressions like performance regressions.
 ### 11.5 Operator CLI surface
 
 ```
+bawbel-gate init NAME -- COMMAND [ARGS...]      (proposed, 11.6)
 bawbel-gate serve --config gate.yaml
 bawbel-gate learn [--duration 7d] | learn report | learn synthesize --out DIR
 bawbel-gate verify [SERVER] [--accept]
@@ -1489,6 +1490,177 @@ does not enforce (2.2): `subject.binary_integrity`, or an `integrity_watch` entr
 `kind` is `binary` or `remote_resource`. There is one warning per declaration, and it names
 the field and #42. A warning does not change the exit code. A manifest with no such
 declaration gets no warning. The warning is removed when the field is enforced.
+
+### 11.6 First setup: `bawbel-gate init`
+
+**Draft, specified, not implemented.** Tracked in
+[#428](https://github.com/bawbel/gate/issues/428). Points marked **OPEN** list their options and
+choose none, unless the text says "Recommended". This subsection changes nothing else in this
+document, and adds no code and no dependency.
+
+To put one server behind the gate, a new user writes `gate.yaml` and a capability manifest by
+hand, and needs a JSON file of the server's tool list that no command makes, to pin it with
+`verify` (8.1). `learn synthesize` (7.5) writes a manifest, but only after observed calls.
+`init` is the first ten minutes, for one server:
+
+```
+bawbel-gate init NAME -- COMMAND [ARGS...]
+```
+
+It starts the server once, reads its tool list, and writes two files that a person can read and
+edit. It then prints what to add to the MCP client and what to review.
+
+**Before it starts anything.** Each test is made before the server runs, and a failure writes
+nothing and exits with status 1 and one line on standard error that names the test:
+
+1. `NAME` matches `^[a-z0-9][a-z0-9-]{1,63}$`. The manifest schema asks for
+   `^[a-z0-9][a-z0-9._-]{1,63}$` in `subject.name` (4.2). `init` leaves out `_` and `.`: 3.2 splits
+   a tool name at the first `__`, so a server name that holds `__` or ends in `_` makes the name
+   of a tool ambiguous, and `.` is no help in a file name. OPEN: the pattern.
+2. Neither target path exists: `gate.yaml` and `NAME.cap.yaml` in the directory (OPEN: the
+   directory, and the option that sets it; Recommended: the current directory, and `--dir`). A
+   regular file, a directory, a symbolic link and a broken symbolic link are all "exists". The
+   test does not follow a link. `init` never replaces or edits a file it did not make, so a
+   second server goes into another directory, or by hand. OPEN: a later command that adds a
+   server.
+3. The directory exists and can be written.
+4. No argument of `COMMAND` looks like a secret, by the scan that the approval prompt uses (7.5).
+   The command line is written to `gate.yaml` and printed, so a token on it would be copied to a
+   file. The line says that an argument failed the scan and never shows it, and says to pass the
+   value through the environment and `environment.allow` (3.4). The scan is a pattern match: an
+   argument that it does not catch is written as given, and the report says that the file holds
+   the command line.
+
+**The run.** `init` starts the server as `serve` starts an upstream (3.3): the same code, the same
+environment (the baseline of 3.4 and nothing else, because no manifest with `environment.allow`
+exists yet), then `initialize`, `notifications/initialized` and one `tools/list`. Before it starts
+the server, it writes one line to standard error with the command, escaped, and the words "this
+runs the server". The command runs with the rights of the person who ran `init`, as it does
+under `serve`.
+
+`init` ends the server as 6.2 says for an upstream: it closes its input and terminates it if it
+is still running 2 seconds later. It exits with status 1 and writes nothing if the server ends
+before it answers, if the handshake fails, if the answer is not a `tools/list` result, if
+`tools` is not a list of objects that each have a string `name`, if two tools have the same name,
+if the server writes to its standard output something that is not JSON-RPC, if there are no
+tools, if there are more than N tools (OPEN: N), or if the answer has not come within T seconds (OPEN: T; `serve` has no
+limit, and a person waits at `init`). A signal ends the server the same way and exits with status
+1. The line on standard error names the step and repeats none of the server's text (3.3).
+
+`init` reads one `tools/list` answer, as `serve` does. If the answer has a `nextCursor`, `init`
+writes one line that says the list may be longer than what it read, and goes on. OPEN: refuse
+instead. Recommended: go on, because the pin is then the pin that `serve` computes.
+
+**The manifest, `NAME.cap.yaml`.** It has the shape of the draft that `learn synthesize` builds
+(7.5), made by the same code, and it differs in these points only:
+
+- **Grants.** The rule of 7.5 reads each tool name. A name that it reads as a read tool gets
+  `allow`. Every other name gets `deny`, with the name in the file, so that the file says what was
+  decided for it. The last grant is `"*"` with `deny`. `init` has no second name rule. A
+  `synthesize` draft gives `approve` where `init` gives `deny`: no approval is asked while the
+  gate runs under an MCP client, so an `approve` would be a denial with a longer reason
+  (7.5).
+- **A name the schema refuses.** A grant name is accepted only if it matches `[a-zA-Z0-9_]+`
+  (4.2), while the rule of 7.5 also reads `-` and `.`. A tool with another name gets no grant.
+  It is denied by `"*"`, and the report lists it. OPEN: refuse the run instead, or widen the
+  schema (a separate change, and not part of this one).
+- **Each `deny` and each `allow` has a comment** on the line above it that says why, in fixed
+  words and the words of the lists in 7.5. The comment holds no character of the tool name.
+- **The pin.** `subject.tool_schema_integrity` holds the pin of the list as read: the value that
+  `verify --accept` would store for it (8.1). The implementation test runs `verify` on the file
+  and the same list and expects `ok`.
+- **The three flags of `trifecta`** (private_data, untrusted_content, external_comms). `init` does
+  not guess them: a tool with a read name can still send data out, and the name rule cannot
+  see it. They matter for what the file does. Measured with the official Python SDK as client, a
+  manifest of this shape with two tools that have `allow` and all three flags `true` answered the
+  first call of a session and denied each of the next three with `approval_unavailable`, because
+  after one response from the server the third leg of the trifecta needs an approval that nobody
+  can give under an MCP client (7.5). With `external_comms: false` and the other two `true`, all
+  four calls were answered. So all `true` is the cautious value and is a manifest that works once
+  per session. OPEN: (a) all `true`, and the report says what that does; (b) ask three questions
+  when standard input is a terminal, and use (a) when it is not; (c) three options, one for each
+  flag, each `true` or `false`, with `true` as the default. Recommended: (c). A person who passes
+  `false` has decided it, and the report names the flags that are `true` and what they do.
+- **No `environment` member.** The server starts with the baseline only. The report names the
+  field `environment.allow`.
+
+**The file `gate.yaml`.** The schema line, `audit_log` set to an absolute path next to
+`gate.yaml` (a relative path is read against the directory in which the client starts the gate,
+not against `gate.yaml`), the `approval` block with the values of 3.1 (`terminal`, 120 seconds,
+`on_timeout: deny`), and one server: `NAME`, the command and the arguments as given, and
+`manifest: NAME.cap.yaml`, which the loader reads against the directory of `gate.yaml`.
+
+**How the files are written.** Each file is written to a new temporary file in its own
+directory, with an exclusive create and the mode `0600` where the system has modes. The two are
+then linked into place, the manifest first, with a link that fails if the target exists
+(`os.link`), so that nothing is replaced, and the temporary names are removed. A `gate.yaml`
+that names a manifest that does not exist is a `serve` error at load, so the order means that a
+run that stops between the two leaves a manifest and no `gate.yaml`. If the second link fails,
+`init` removes the first, only if it is the file it made. A run that is killed between the two
+links leaves one file and maybe a temporary file. The next run sees the target and refuses. Two
+runs at the same time in one directory: the second link of one of them fails, and that run
+exits with status 1 having replaced nothing. When the disk is full, or a write or a link fails
+for another reason, `init` removes what it made, names the file that failed, and exits with
+status 1.
+
+**What it prints.** To standard output, in this order: what was written, with absolute paths;
+the counts (tools read, `allow`, `deny` by name, not written because the schema refuses the name);
+the names of the `allow` grants, at most 20 lines, then how many more; the names that got no
+grant, at most 20 lines; the three flags and what `true` means; the names of the variables in the
+environment of `init` that the server did not get (names only, never a value, at most 20 lines);
+the configuration for the client; and what to review. Tool names and all other
+text that came from the server or the command line are written as a JSON string with non-ASCII
+characters escaped, cut at 80 characters. The configuration is the entry that the README shows, for a client that
+uses `mcpServers`:
+
+```json
+{
+  "mcpServers": {
+    "bawbel-gate": {
+      "command": "bawbel-gate",
+      "args": ["serve", "--config", "/absolute/path/to/gate.yaml"]
+    }
+  }
+}
+```
+
+`init` prints it and edits no file of any client. The report says that the direct entry for the
+server has to be removed from the client, because a host that can reach a server directly
+bypasses the gate (10, item 3), and that the variables the server needs go in the `env` of the
+client entry and under `environment.allow` in the manifest. `init` writes no audit log, and
+makes no network call of its own. The server it starts may make any, and the report says so.
+
+**What it does not do.** It does not edit an existing file, a client file, or the environment. It
+does not start `serve`. It does not decide which tools may be allowed: a name is a claim by
+the server (7.5), and the manifest is a draft that a person reviews before `serve` enforces it.
+`verify` needs a tools file that no command makes, and `init` does not make one. OPEN: also write
+`NAME.tools.json` (it holds the descriptions the server sent, as data), or a separate command
+that prints the list.
+
+What the implementation PR tests first, as property tests committed before the code
+(CONTRIBUTING.md, "Property test before implementation"). None is written here:
+
+- for any list of names, the grant of each name is what the rule of 7.5 gives, with `approve`
+  read as `deny`, and no name the schema refuses is written as a grant;
+- for any name and any arguments, a run that writes files writes a `gate.yaml` that
+  `load_config` accepts and a manifest that `load_manifest` accepts, and `verify` says `ok` for
+  the list that was read;
+- a path that exists, a symbolic link and a broken symbolic link at either target are refused and
+  no file changes;
+- with a write or a link that fails at each step, no file of the run is left and no file that
+  was there before is changed;
+- a server that exits at once, exits during `tools/list`, answers with an error, with a list that
+  is not a list, with a duplicate name, with a very long list, with text on its standard output
+  that is not JSON-RPC, or that does not answer in T seconds, gives status 1 and no file;
+- text in a tool name or an argument with control characters, new lines and ANSI escapes never
+  reaches standard output, standard error or a file unescaped;
+- an argument that looks like a secret stops the run before the server starts;
+- the three flags are written as given, and the report names each one that is `true`;
+- the variables printed as not passed are exactly those set in the environment and outside the
+  baseline, and no value is printed.
+
+**Implementation status.** Not implemented. The implementation is a separate PR after this
+subsection merges alone.
 
 ## 12. Roadmap and open questions
 
