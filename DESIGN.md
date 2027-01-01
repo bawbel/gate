@@ -602,7 +602,7 @@ integrity_watch:
       "additionalProperties": false,
       "required": ["name", "effect"],
       "properties": {
-        "name": {"type": "string", "pattern": "^([a-zA-Z0-9_]+|\\*)$"},
+        "name": {"type": "string", "pattern": "^([a-zA-Z0-9_.-]+|\\*)$"},
         "effect": {"$ref": "#/$defs/effect"},
         "conditions": {
           "type": "object",
@@ -765,7 +765,7 @@ Reference implementation sketch:
 
 ```python
 def resolve(call: ToolCall, manifest: Manifest, session: SessionState) -> Decision:
-    grant = manifest.match_grant(call.tool)                    # exact > wildcard > None
+    grant = manifest.match_grant(call.tool)                    # exact text == > wildcard > None; . and - are literal characters
     effect = grant.effect if grant else Effect.DENY
     if grant and not grant.conditions_ok(call.args):
         return Decision(Effect.DENY, reason="condition_failed")
@@ -970,8 +970,8 @@ comes from its name and from nothing else:
 - `allow` when the name has a read word as a whole part and has no word for a change. The
   read words are `get`, `list`, `read`, `search`, `find`, `fetch`, `view`, `show`,
   `describe` and `count`.
-- `approve` for every other tool: a name with no read word, a name that has a read word and
-  a word for a change (`get_and_delete`), and a name the rule does not read. The words for a
+- `approve` for every other tool: a name with no read word, and a name that has a read word
+  and a word for a change (`get_and_delete`). The words for a
   change are `add`, `append`, `apply`, `approve`, `assign`, `cancel`, `clear`, `clone`,
   `commit`, `copy`, `create`, `delete`, `deploy`, `destroy`, `disable`, `download`, `drop`,
   `edit`, `enable`, `eval`, `exec`, `execute`, `flush`, `grant`, `insert`, `install`,
@@ -985,13 +985,13 @@ A name is split into parts on `_`, `-` and `.`, on a change from lower case to u
 (`getAndDelete`), on the end of a run of capitals (`HTTPGet` is `HTTP` and `Get`) and
 between letters and digits (`Delete2`). A part matches a word only as a whole and in any
 case: `commits` is not `commit`, so `list_commits` is `allow`, and `settings` is not `set`.
-A name that is empty, is not text, or holds a character other than an ASCII letter, a digit,
-`_`, `-` and `.` is not read, and its tool is `approve`. The rule does not look at the
-trifecta flags of the draft.
+A name that is empty, is not text, is `*`, or holds a character other than an ASCII letter, a
+digit, `_`, `-` and `.` is not accepted as a grant name: `learn synthesize` omits it with one
+line on standard error (leaving `*` to cover it), and writes a draft only if the manifest
+loader accepts it. The rule does not look at the trifecta flags of the draft.
 
 Each `approve` grant has a comment on the line above it that says why: the name has no read
-word, or it has a word for a change (the word is named), or it holds a character the rule
-does not read. The comment is made of fixed words and of words from the two lists above, and
+word, or it has a word for a change (the word is named). The comment is made of fixed words and of words from the two lists above, and
 holds no character of the tool name. The banner of the draft states the rule, and the
 summary line that `learn synthesize` prints counts the `allow` and the `approve` grants.
 

@@ -69,7 +69,7 @@ SCHEMA_CASES = {
     "enum-subject-kind": _set(("subject", "kind"), CANARY),
     "const-schema": _set(("schema",), CANARY),
     "pattern-subject-name": _set(("subject", "name"), CANARY),
-    "pattern-tool-name": _set((*TOOL, "name"), CANARY),
+    "pattern-tool-name": _set((*TOOL, "name"), f"{CANARY}!"),
     "pattern-provenance-class": _set(("provenance_class",), CANARY),
     "pattern-sha256": _set(("subject", "tool_schema_integrity"), CANARY),
     # minimum and maximum

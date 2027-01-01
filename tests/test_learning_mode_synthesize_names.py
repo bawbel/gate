@@ -46,10 +46,18 @@ def test_a_server_name_that_is_not_a_plain_file_name_gets_no_draft(tmp_path, nam
     assert repr(bad) in proc.stderr
 
 
-@pytest.mark.parametrize("name", ["files", "my-server.v2", "files_2", "Files"])
+@pytest.mark.parametrize("name", ["files", "my-server.v2", "files_2"])
 def test_an_ordinary_server_name_still_gets_its_draft(tmp_path, name):
     _write(tmp_path, name)
     proc = _synthesize(tmp_path)
     assert proc.returncode == 0, proc.stderr
     assert _drafts(tmp_path) == [f"drafts/{name}.cap.yaml"]
     assert proc.stderr == ""
+
+
+def test_uppercase_server_name_is_skipped(tmp_path):
+    _write(tmp_path, "Files")
+    proc = _synthesize(tmp_path)
+    assert proc.returncode == 0, proc.stderr
+    assert _drafts(tmp_path) == []
+    assert "skipped server 'Files'" in proc.stderr

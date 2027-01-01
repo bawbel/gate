@@ -13,6 +13,7 @@ itemized here; this file picks up from that baseline.
 
 ### Fixed
 
+- Allow `-` and `.` in manifest tool grant names (`schema/capability-manifest-v1.json`) and skip unparseable synthesized server/tool drafts in `learn synthesize` instead of emitting invalid manifests (#431).
 - **Behaviour change:** a gate that is stopped with `SIGTERM` ends its session as it does on
   `SIGINT` (#417, DESIGN.md 6.2). It ends the upstream servers, writes `SESSION_END`, prints the
   chain head to stderr and exits with status 0, with and without `--learn`. Before, it was killed
