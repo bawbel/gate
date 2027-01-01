@@ -121,3 +121,20 @@ def test_the_demo_says_nobody_is_asked_and_every_message_is_answered():
             assert old not in text, f"{name} still says {old!r}"
         for new in NEW_APPROVAL_TEXT:
             assert new in text, f"{name} does not say {new!r}"
+
+
+def test_the_demo_readme_says_the_demo_needs_bash_and_was_not_run_on_windows():
+    needs = " ".join(_section("What you need").split())
+    assert "The demo script needs `bash` and was not run on Windows." in needs
+    assert (
+        "The main README lists Windows with Python 3.12 as supported, because the test suite "
+        "of the gate passes there in CI."
+    ) in needs
+    assert "does not support Windows" not in needs
+
+
+def test_the_windows_row_of_the_main_readme_that_the_demo_readme_relies_on_says_supported():
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    row = re.search(r"^\| Windows \| 3\.12 \|.*$", readme, flags=re.MULTILINE)
+    assert row, "the Supported platforms table has no row for Windows with Python 3.12"
+    assert "supported" in row.group(0) and "not supported" not in row.group(0)

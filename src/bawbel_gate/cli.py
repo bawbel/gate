@@ -106,7 +106,8 @@ def _start_console_server(addr: str, cfg) -> "ConsoleState":  # type: ignore[no-
     )
     server = ConsoleServer(state=state, host=host, port=port)
     server.start_background()
-    click.echo(f"console: http://{host}:{server.port}/?t={server.token}")
+    # Standard output is the JSON-RPC channel to the host (DESIGN.md 3.3, 13.1).
+    click.echo(f"console: http://{host}:{server.port}/?t={server.token}", err=True)
     return state
 
 

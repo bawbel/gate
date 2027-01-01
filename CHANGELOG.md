@@ -21,6 +21,13 @@ itemized here; this file picks up from that baseline.
   upstream server, to finish. When that has passed it writes one line to stderr and exits with
   status 1. A `SIGTERM` during the end does not interrupt it. No other signal is handled: `SIGHUP`
   and `SIGKILL` still end the gate without `SESSION_END`.
+### Changed
+
+- **Behaviour change:** `serve --console` writes the console URL line to standard error, where
+  0.2.0 wrote it to standard output (#421, DESIGN.md 13.1). With `--console`, in enforce and in
+  learn mode, every line on standard output of a tested session is a JSON-RPC message. The URL,
+  the token, the port and the bind address are the same. Migration: a script that read the
+  `console: http://...` line from standard output reads it from standard error.
 
 ## [0.2.0] - 2026-12-31
 
@@ -390,6 +397,11 @@ upstream that fails no longer ends the gate.
 - SECURITY.md supported-versions table. README and docs/TESTING.md no longer
   hard-code a test count.
 - Removed the `sandboxing` package keyword: the gate is not a sandbox.
+
+### Security
+
+- In 0.1.0 the tool-schema pin under `subject` was not enforced
+  ([GHSA-mwjv-hwhv-jqhj](https://github.com/bawbel/gate/security/advisories/GHSA-mwjv-hwhv-jqhj)).
 
 ## [0.1.0] - 2026-10-11
 

@@ -1539,7 +1539,9 @@ All endpoints are read-only except approvals. The console can never issue tool c
 edit manifests, or clear taint; those remain CLI-only (Sections 6.1, 11.5).
 
 **Authentication and binding.** On startup with `--console`, the gate mints a random
-bearer token and prints it once (`console: http://127.0.0.1:7317/?t=...`). Default
+bearer token and prints it once, as one line on standard error
+(`console: http://127.0.0.1:7317/?t=...`). The line is not written to standard output,
+which the host reads as JSON-RPC (Section 3.3). Default
 bind is loopback. Binding a non-loopback address without `--console-tls` and a
 configured token file is a startup error, not a warning.
 

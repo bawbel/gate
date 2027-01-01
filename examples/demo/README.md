@@ -8,7 +8,9 @@ output that `demo.sh` shows comes from a run of the command printed above it.
 
 - A clone of this repository. `examples/` is not in the PyPI package.
 - `bawbel-gate` and `bawbel` (the scanner) on your `PATH`: `pip install bawbel-gate bawbel-scanner`.
-- `bash` and `python3`. Linux and macOS. The gate does not support Windows yet (see the main README).
+- `bash` and `python3`. Linux and macOS. The demo script needs `bash` and was not run on Windows.
+  The main README lists Windows with Python 3.12 as supported, because the test suite of the gate
+  passes there in CI.
 - Nothing else. Installing needs a network. Running the demo does not use one.
 
 ## Run it
