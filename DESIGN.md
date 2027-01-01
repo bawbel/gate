@@ -806,8 +806,8 @@ decision.
    name as the server gave it. The line says nothing about the effect of the grant. Argument
    guards and taint rules are not grants and get no line.
 3. **Escaping.** A server name comes from `gate.yaml`, where nothing limits it. A rule name
-   comes from a manifest, where the schema limits it to letters, digits and underscore and
-   does not limit its length. A file name comes from the command line. Each one is cut to its
+   comes from a manifest, where the schema limits the characters it may hold (4.2) and does not
+   limit its length. A file name comes from the command line. Each one is cut to its
    first 80 characters, then written as a JSON string, with every character outside printable
    ASCII written as an escape, and `...` follows the closing quote of a cut text. A line
    therefore holds no newline and no terminal escape sequence, and each name in it is bounded.
@@ -820,7 +820,10 @@ decision.
    name of the manifest file in place of the server and the name of the tools file at the end:
    `bawbel-gate: warning: manifest "files.cap.yaml": rule "delete_allx" matches no tool in
    "tools.json"`. Only entries that are objects with a string `name` count as tools for this
-   purpose. Its exit status and its standard output do not change.
+   purpose. Its exit status and its standard output do not change. `verify` does not apply the
+   schema to MANIFEST. A `grants` member that is not a mapping, a `tools` member that is not a
+   list, and a grant that is not an object with a string `name` hold no rule for this purpose:
+   they give no line and no error from this check, and the command ends as it ends without it.
 6. **No decision changes.** The lines change no effect, no reason, no exit status, no audit
    record and nothing on standard output. 5.2 is unchanged. A process that has no standard
    error (no file descriptor 2) writes no such line, and no other warning, anywhere: a warning
@@ -844,6 +847,10 @@ What the implementation PR tests first. None is written here:
 - 25 grants that match nothing give 20 rule lines and one line with the number 5, 20 give 20
   lines and no such line, and 21 give 20 and one with the number 1;
 - `verify` writes the same line and keeps its exit status and its standard output;
+- `verify` on a manifest whose `grants` is text, a list, a number or null, or whose `tools` is a
+  number, `true`, text or a mapping, or holds entries that are not objects, ends as it does
+  without the check (exit 0, the same standard output, no line, no traceback), with and without
+  `--accept`;
 - the audit log holds the same records with and without such a grant.
 
 ## 6. Session state machine
