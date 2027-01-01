@@ -432,3 +432,15 @@ class TestTheText:
         lines = _unmatched().warning_lines("server", "files", rules, ANSWER)
         assert len(lines) == min(len(rules), 20) + (1 if len(rules) > 20 else 0)
         assert all("\n" not in line for line in lines)
+
+
+class TestTheReadme:
+    def test_the_line_the_readme_shows_is_the_line_the_code_writes(self):
+        unmatched = _unmatched()
+        line = PREFIX + unmatched.warning_lines(
+            "manifest", "github-mcp.cap.yaml", ["delete_issue_typo"],
+            unmatched.quote("github-tools.json"),
+        )[0]
+        readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+        assert line in readme
+        assert f"at most {unmatched.MAX_RULE_LINES} rules of a server" in " ".join(readme.split())
