@@ -48,12 +48,12 @@ Read from the code and DESIGN.md before the demo was built (`develop` at `d5c791
 **It does nothing.** It does not deny the call and it does not flag it. In detail:
 
 1. **The check runs once, at session start.** `_check_drift` is called from one place, `_bootstrap`
-   (`src/bawbel_gate/mux/proxy.py:255-257`). The session lifecycle in DESIGN.md section 6.2, "States and transitions", has one `VERIFY`
+   (`src/bawbel_gate/mux/proxy.py:258-260`). The session lifecycle in DESIGN.md section 6.2, "States and transitions", has one `VERIFY`
    step, before `ACTIVE`. Nothing returns to it.
 2. **`tools/list` is answered from the list taken at session start.** `_dispatch_enforce` returns `ctx.merged_tools`
-   (`proxy.py:584`), which `_bootstrap` built once. The host keeps seeing the old text.
-3. **The upstream's `notifications/tools/list_changed` is dropped,** not forwarded (`proxy.py:495`).
-4. **Calls are forwarded as before.** `_handle_tools_call` (`proxy.py:593`) neither hashes nor re-lists, and writes its normal
+   (`proxy.py:602`), which `_bootstrap` built once. The host keeps seeing the old text.
+3. **The upstream's `notifications/tools/list_changed` is dropped,** not forwarded (`proxy.py:513`).
+4. **Calls are forwarded as before.** `_handle_tools_call` (`proxy.py:611`) neither hashes nor re-lists, and writes its normal
    `CALL_DECIDED` record.
 5. **There is no `DRIFT_DETECTED` record and no alert** for a change during a session. Scene 3 prints the event counts: 0.
 
