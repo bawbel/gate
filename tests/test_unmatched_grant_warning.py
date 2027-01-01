@@ -10,6 +10,8 @@ from __future__ import annotations
 import importlib
 import io
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -23,6 +25,7 @@ from bawbel_gate.mux.config import ApprovalConfig, GateConfig, ServerConfig
 from bawbel_gate.mux.proxy import run_learn
 from tests.pin_helpers import (
     BASE_MANIFEST,
+    CLI,
     FAKE_SERVER,
     live_tools,
     run_cli,
@@ -444,3 +447,27 @@ class TestTheReadme:
         readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
         assert line in readme
         assert f"at most {unmatched.MAX_RULE_LINES} rules of a server" in " ".join(readme.split())
+
+
+class TestWithoutStandardError:
+    """With no file descriptor 2, `sys.stderr` is None and `print(file=None)` writes to stdout,
+    which is the JSON-RPC channel (DESIGN.md 3.3). A warning is dropped then, not redirected."""
+
+    def test_warn_writes_nothing_to_stdout_when_there_is_no_stderr(self, monkeypatch, capsys):
+        from bawbel_gate.mux.transport import warn
+
+        monkeypatch.setattr(sys, "stderr", None)
+        warn("a line")
+        assert capsys.readouterr().out == ""
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="the test closes descriptor 2 of a child")
+    def test_serve_without_descriptor_2_writes_only_json_rpc_to_stdout(self, tmp_path):
+        manifest = _manifest(tmp_path, TYPO)
+        gate_yaml = write_gate_yaml(tmp_path, manifest)
+        proc = subprocess.run(
+            [*CLI, "serve", "--config", str(gate_yaml)], input=session_input(), text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=tmp_path, timeout=30,
+            preexec_fn=lambda: os.close(2),  # noqa: PLW1509 -- a one-line child setup
+        )
+        assert proc.stdout.strip(), "the session gave no answer at all"
+        assert all(json.loads(line)["jsonrpc"] == "2.0" for line in proc.stdout.splitlines())
