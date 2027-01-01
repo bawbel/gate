@@ -186,5 +186,11 @@ def spawn_server(command: str, args: list[str], env: dict[str, str]) -> subproce
 
 
 def warn(msg: str) -> None:
-    """Write an operator warning to stderr. Never to stdout, the JSON-RPC channel."""
+    """Write an operator warning to stderr. Never to stdout, the JSON-RPC channel.
+
+    A process that has no file descriptor 2 has `sys.stderr` set to None, and `print` given
+    `file=None` writes to stdout. The warning is dropped then: there is nowhere to write it.
+    """
+    if sys.stderr is None:
+        return
     print(f"bawbel-gate: warning: {msg}", file=sys.stderr, flush=True)
