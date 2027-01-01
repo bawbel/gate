@@ -382,6 +382,40 @@ class TestVerify:
         assert proc.returncode == 0
         assert proc.stderr.splitlines() == [_verify_line("delete_allx", tools="t\\nools.json")]
 
+    # What the manifest holds under `grants` is not checked by `verify`: it reads the file as
+    # text, and the schema is not applied. A shape that is not the one of the schema gives no
+    # line and no error from the rule, and the command ends as it ends without the rule.
+    ODD_GRANTS = [
+        pytest.param("some text", id="grants-is-text"),
+        pytest.param([1, 2], id="grants-is-a-list"),
+        pytest.param(None, id="grants-is-null"),
+        pytest.param(7, id="grants-is-a-number"),
+        pytest.param({"tools": 5}, id="tools-is-5"),
+        pytest.param({"tools": True}, id="tools-is-true"),
+        pytest.param({"tools": "abc"}, id="tools-is-text"),
+        pytest.param({"tools": {"a": "b"}}, id="tools-is-a-mapping"),
+        pytest.param(
+            {"tools": [1, None, ["a"], {"effect": "allow"}, {"name": 5}]}, id="tools-hold-junk",
+        ),
+    ]
+
+    @pytest.mark.parametrize("grants", ODD_GRANTS)
+    @pytest.mark.parametrize("extra", [(), ("--accept",)], ids=["check", "accept"])
+    def test_a_grants_member_of_another_shape_gives_no_line_and_no_traceback(
+        self, tmp_path, grants, extra,
+    ):
+        raw = yaml.safe_load(BASE_MANIFEST.read_text(encoding="utf-8"))
+        raw["grants"] = grants
+        raw["subject"]["tool_schema_integrity"] = pin_tool_schema(live_tools())
+        manifest = tmp_path / "files.cap.yaml"
+        manifest.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
+        tools_file = write_tools_file(tmp_path, live_tools())
+        proc = run_cli("verify", str(tools_file), str(manifest), *extra, cwd=tmp_path)
+        assert "Traceback" not in proc.stderr
+        assert proc.returncode == 0
+        assert proc.stdout.startswith("ok: no drift")
+        assert _marked(proc.stderr) == []
+
     def test_accept_still_writes_the_pin_and_the_line_is_written_once(self, tmp_path):
         tools = live_tools() + [{"name": "extra", "description": "x", "inputSchema": {}}]
         proc = self._run(tmp_path, TYPO, tools, "--accept")
