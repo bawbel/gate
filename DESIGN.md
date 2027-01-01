@@ -822,7 +822,9 @@ decision.
    "tools.json"`. Only entries that are objects with a string `name` count as tools for this
    purpose. Its exit status and its standard output do not change.
 6. **No decision changes.** The lines change no effect, no reason, no exit status, no audit
-   record and nothing on standard output. 5.2 is unchanged.
+   record and nothing on standard output. 5.2 is unchanged. A process that has no standard
+   error (no file descriptor 2) writes no such line, and no other warning, anywhere: a warning
+   is never written to standard output.
 
 What a line does not say: that the grant is wrong. The gate compares the grants with the one
 `tools/list` answer it read at the start of the session. A tool that a server offers only later,
