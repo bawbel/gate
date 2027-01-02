@@ -689,7 +689,8 @@ policy engine.
 An approval records a human's decision. The channel that carries the question and the
 answer is therefore independent of the transport that carries the agent's requests: nothing
 that arrives on the agent-facing transport, or on an upstream server's pipes, is read as an
-approval answer. The requirements that follow:
+approval answer. The one exception is a channel that the operator selected under item 3.
+The requirements that follow:
 
 1. **The terminal channel reads the operator's terminal device.** It does not read a stream
    that the gate also uses for MCP traffic. OPEN: the mechanism on each platform (the
