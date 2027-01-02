@@ -995,6 +995,15 @@ name that the rule does not read cannot be a grant name: its tool gets no grant,
 it. Standard error gets one line for each such tool, which names the server and holds the first
 80 characters of the name, escaped. The rule does not look at the trifecta flags of the draft.
 
+**A draft is written only if it loads.** Before `learn synthesize` writes the draft of a
+server, it makes the checks that the manifest loader makes: the schema of 4.2, and the checks
+after it, such as two grants with one name. A draft that fails one of them is not written.
+Standard error gets one line that names the server, with the first 80 characters of its name
+escaped, and the check that failed. That line holds no other value from the observations file.
+A server name that `subject.name` does not accept (4.2) and two records for one tool of a
+server are two ways to fail. The drafts of the other servers are written, and the exit status
+is the same as when the command skips a server name that is not a plain file name.
+
 Each `approve` grant has a comment on the line above it that says why: the name has no read
 word, or it has a word for a change (the word is named). The comment is made of fixed words
 and of words from the two lists above, and holds no character of the tool name. The banner of
