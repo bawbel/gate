@@ -1097,6 +1097,320 @@ An observations file written by an earlier version, or with the flag, holds argu
 warning names the exact path of the file and the command that deletes it; the gate does not
 delete the file, rewrite its text or change its mode.
 
+#### 7.5.2 Asking the person inside the MCP client
+
+**Draft, specified, not implemented.** Tracked in
+[#427](https://github.com/bawbel/gate/issues/427). Points marked **OPEN** list their options and
+choose none. This subsection changes nothing else in this section or in the policy engine. It
+builds on 7.5.1 (draft [#228](https://github.com/bawbel/gate/pull/228)), which has to merge
+first (see "How this meets 7.5.1").
+
+Under an MCP client, standard input is the stream of the host's messages, so the terminal channel
+denies every `approve` call with `approval_unavailable` (7.5, "Without a terminal"). An operator
+who runs the gate under a client has no way to be asked. MCP has a request for this, elicitation:
+a server asks its client for a structured answer, and the client shows the question to the person
+it serves. The gate is a server to its host, so it can ask the host.
+
+**The channel.** A new value of `approval.channel`, `client`. It is one channel: the option takes
+one value, there is no list of channels, and there is no fallback. With `client` selected, a call
+that cannot be asked through the host (the host did not declare the capability, or the bound of
+form A is reached) is denied with `approval_unavailable`. The gate does not fall back to the
+terminal or to any other channel. The value is added to the enum in `gate.yaml` and in the
+manifest schema (4.2), so a gate that does not know it refuses the file at load, as 3.1 says for
+the reserved channels. With `client` selected, the gate asks through the host and not at a
+terminal. Everything else about an `approve` stays as in 7.5: when it fires, the facts it shows,
+`timeout_seconds`, and `on_timeout: deny`. Learning mode asks nobody and does not change. The
+gate declares no capabilities to its upstream servers (3.3) and this subsection does not change
+that.
+
+**When the gate may ask.** Only when the host declared the capability, in the way the protocol
+form in use says, and only for form mode. The gate never sends a question that the host did not
+declare support for.
+
+- A call sent after an `initialize` request (up to 2025-11-25): the gate keeps the declaration of
+  the `initialize` that it answered. `params.capabilities.elicitation` is an object that is empty
+  or has the member `form`. An object with only `url` is not enough. The gate answers
+  `initialize` with protocol version 2025-06-18, which has form mode only.
+- A call whose `params._meta["io.modelcontextprotocol/protocolVersion"]` is `2026-07-28`: the
+  same test on `params._meta["io.modelcontextprotocol/clientCapabilities"].elicitation` of that
+  call. The revision has no handshake and a request is not tied to an earlier one, so the gate
+  reads the declaration on each call and remembers nothing between calls.
+- A host that did not declare it is never asked. The call is denied at once with
+  `approval_unavailable`, one line goes to standard error, and nothing is sent to the host.
+
+**The question.** One elicitation request in form mode. The message is made of fixed words and of
+facts the gate holds, and the schema has exactly one member:
+
+```json
+{"message": "bawbel-gate asks: allow this call?\nserver: files\ntool: delete_file\nwhy: no_grant\ntaint: tool.response.files\nAVE: (none)\narguments (secrets hidden): {\"path\": \"notes.txt\"}",
+ "requestedSchema": {"type": "object",
+   "properties": {"approve": {"type": "boolean", "title": "Allow this call", "default": false}},
+   "required": ["approve"]}}
+```
+
+`default` is `false`, so a client that shows a checkbox starts with it empty. The message holds
+the facts of the terminal prompt (tool, arguments, taint classes, reason, AVE ids) and the server
+name. It never holds text from a tool description that an upstream wrote. The arguments go through
+the same secret redaction as the terminal prompt. Each piece of text that is not a fixed word of
+the gate (server name, tool name, argument text, taint class names, AVE ids) is written as a JSON
+string of printable ASCII: every character outside printable ASCII, and DEL, is a `\uXXXX`
+escape, so the message holds no character that starts a terminal sequence or changes the
+direction of text. Escaping and cutting do not stop wording that an agent chose to make a person
+say yes. The terminal prompt has the same limit.
+
+**The bounds of the message.** The message is at most 4000 characters, and the arguments inside it
+at most 2000. The arguments are cut first, at 2000; if the message as a whole is still over 4000,
+it is cut at 4000. When anything is cut, the first line of the message says so, in fixed words,
+and gives the number of characters that are not shown, counted over all the cuts:
+
+```text
+text cut: 1532 characters not shown
+bawbel-gate asks: allow this call?
+...
+```
+
+The first line is counted in the 4000. A message that was not cut has no such line, so a person
+never reads a partial message as a whole one.
+
+**The answer.** Only one answer grants: the action `accept`, with `content` an object that has
+exactly one member, `approve`, and the value of that member the boolean `true`. Everything else
+denies, and a denial is recorded like any other denial:
+
+| Answer | Result |
+|---|---|
+| `accept` with `approve: true` | granted, after the call is decided again (below) |
+| `accept` with `approve: false`, `decline`, or `cancel` | denied, `approval_denied` |
+| no answer within `approval.timeout_seconds` | denied, `approval_timeout` |
+| host did not declare the capability | denied, `approval_unavailable` |
+| an error answer, or an answer that does not fit (no `content`, `{}`, `"true"` as text, another member as well, an action the gate does not know, a result that is not an object) | denied, `approval_answer_invalid` |
+
+`approval_answer_invalid` is a new reason, so that the log tells a person who said no from a client
+that sent something unusable. Three more reasons are new on this channel: `approval_stale`, when
+the decision of the call changed while the question was out ("Deciding again", point 3);
+`call_cancelled`, when the host cancelled the call while it waited (form A, point 5); and
+`session_ended`, when the session ended while the call waited (form A, point 6). The reasons are a
+closed set (`docs/LANGUAGE.md`), so the implementation adds the four to that set and to the tests
+that pin it.
+
+`approval_unavailable` now also means that the channel that was chosen cannot ask, and not only
+that standard input is not a terminal. The same reason is used for a call that is over the bound
+of form A, point 4 below.
+
+The gate does not rely on the client to keep to the schema. Measured with the official Python SDK
+(`mcp==2.3.0`, the version in the `dev` extra): its client sends the answer as the callback gave
+it, with no check against `requestedSchema`. An answer with no `content`, with `{}`, with
+`{"approve": "true"}` and with `{"approve": true, "x": 1}` each went out as given. The same client
+answers a question from a server with error `-32600` when it declared no support.
+
+**Deciding again.** An answer that grants is not the end of the decision, in either form. Other
+calls may have changed the session (its taint and its flags) while the question was open. So
+after a grant the gate decides the call again, against the session as it is then, by the same
+rules as for a new call. The result is one of three:
+
+1. still `approve`, with the same reason and the same taint classes that the question showed:
+   granted;
+2. a deny: the deny, with its own reason, is the result;
+3. `approve` with another reason or other taint classes than the question showed: denied, because
+   the person answered a different question. The reason is `approval_stale`.
+
+Only when the result is a grant is `CALL_DECIDED` written with the approval and the call forwarded
+(8.6), in that order. The question is never asked a second time for the same call.
+
+**A record when the question is sent.** The gate writes a record when it sends a question, before
+it sends it: in form A, before the `elicitation/create` request; in form B, before the
+`input_required` result. The record holds what the question showed (server, tool, reason, taint
+classes), the channel `client` and the session, and no arguments. Without it a question that no
+one answers leaves nothing in the log. The approval events that 6.2 defines are written when an
+approval ends and nothing writes them, so this is a new event, `APPROVAL_REQUESTED`. OPEN: its
+members, which this text gives as the server, the tool, the reason, the taint classes, the channel
+and the session. It changes 8.6, and it is designed together with the
+other changes to the record, so that the format changes once.
+
+**Form A: up to 2025-11-25, the server asks.** The gate sends `elicitation/create` to the host,
+with an id that it made (a string, unique in the session), while it handles the `tools/call`. It
+keeps a table from that id to the waiting call and a deadline of `approval.timeout_seconds`.
+
+1. An answer is a message with no `method`, an `id`, and a `result` or an `error`. It is matched
+   by `id`. An answer whose `id` matches no waiting question is dropped with one line on standard
+   error, and grants nothing. A second answer to the same id, and an answer after the deadline,
+   are dropped the same way. The first answer counts.
+2. On a grant answer, the call is decided again (above). On a grant result, the `CALL_DECIDED`
+   record is written and then the call is forwarded (8.6). On a denial the waiting call gets the
+   deny error.
+3. **Other calls go on while one waits.** The gate keeps reading the host's messages and decides,
+   forwards and answers them; only the waiting call waits. Today nothing waits like this: one
+   thread runs the request path and a terminal approval holds it
+   (`docs/scale/HOT-PATH-FACTS.md`). The mechanism is a reader thread and a queue. The reader
+   thread puts each host message in the queue, and the request thread takes from the queue with a
+   timeout set to the nearest deadline. Decisions stay on one thread, the session state needs no
+   lock, and one thread writes to the host. One thread for each waiting call is not used: it
+   would need a lock on the session state and one on the host's output. Polling standard input is
+   not an option: `select` does not work on pipes on Windows.
+4. **Bounded.** At most 4 questions wait at one time. A call that would be the fifth is denied at
+   once with `approval_unavailable`, with one line on standard error, and no question is sent for
+   it.
+5. **A call that the host cancels is never forwarded.** The host can cancel a call that waits with
+   `notifications/cancelled`, whose `requestId` is the id of that `tools/call`. The gate drops every
+   message with no `id` today, so it drops this one. With the `client` channel it reads a
+   `notifications/cancelled` whose `requestId` is the id of a waiting call. For that call:
+   - it is never forwarded, whatever answer comes later;
+   - the question is withdrawn: the gate sends `notifications/cancelled` to the host with the id of
+     the question. The revisions up to 2025-11-25 let either side send it for a request that it
+     issued ("Either side can send a cancellation notification", for requests "issued in the same
+     direction");
+   - the call gets no answer, because those revisions say that a receiver should not send a
+     response for a cancelled request;
+   - a `CALL_DECIDED` record with `effect: deny` is written, so that the log shows how the call
+     ended, with the reason `call_cancelled`;
+   - an answer to the withdrawn question that arrives later is dropped as an answer whose `id`
+     matches no waiting question (point 1).
+   A `notifications/cancelled` whose `requestId` matches no waiting call is dropped as before. The
+   pages allow a receiver to ignore a cancellation for a request that is unknown or finished.
+6. **End of input and `SIGTERM`.** When the host closes standard input, and when the gate receives
+   `SIGINT` or `SIGTERM` (6.2, "How a session ends"), every call that waits for an answer is denied
+   and recorded before `SESSION_END`. They are taken in the order their questions were sent; each
+   gets a `CALL_DECIDED` record with `effect: deny`, and then `SESSION_END` is written. The
+   reason is `session_ended`. The deny error is written to the host when its
+   output can still be written, and the questions are withdrawn as in point 5 in the same case. A
+   failure to write either does not delay the end. All of it happens inside the limit for the end
+   that 6.2 gives, which is 5 seconds and 2 seconds more for each upstream server. At most 4 calls
+   wait, so the end writes at most 4 more records. The terminal channel is not changed by this
+   point.
+
+**Form B: 2026-07-28, nothing waits in the gate.** The revision has no server request. The first
+`tools/call` gets a result with `resultType: "input_required"`, and the client sends the call
+again as a new message with its answers.
+
+1. A first call (no `requestState`) that resolves to `approve` on the `client` channel, from a
+   host that declared the capability on that call, gets no forward and no `CALL_DECIDED` record
+   yet, and the record of the question is written (above). It gets:
+
+   ```json
+   {"resultType": "input_required", "requestState": "<token>",
+    "inputRequests": {"approve": {"method": "elicitation/create", "params": { }}}}
+   ```
+
+   where `params` is the question above. The key of `inputRequests` is the fixed text `approve`.
+2. **The token.** `requestState` is text that only the gate makes and only the gate accepts. It
+   holds the version of its own format, a hash of the canonical JSON of the server, the tool and
+   the arguments, the reason and the taint classes that the question showed, the session id, an
+   expiry (the time of the question plus `approval.timeout_seconds`), and a random nonce, followed
+   by an HMAC-SHA-256 of that content under a key of 32 random bytes that the gate makes at start,
+   keeps in memory and never writes. A token from an earlier process, or from another gate, fails
+   its check. The standard library is enough (`hmac`, `hashlib`, `secrets`): no dependency. The
+   comparison is constant time. The gate has no authenticated principal on standard input, so the
+   session id stands in for the principal check that the specification asks for.
+3. **The retry.** Each test below must pass, in this order, and a failure denies the call and
+   forwards nothing:
+   1. `requestState` is text, its MAC is right, its version is known, it has not expired, and its
+      session is this session;
+   2. the hash in it equals the hash of the server, tool and arguments of this retry, which is a
+      new message with a new id. The call is not the same call if the arguments changed;
+   3. its nonce has not been used. The gate keeps the nonces it has used until their expiry, at
+      most 1024 of them. When the set is full, the gate grants nothing and forgets no nonce, and
+      the retry is denied with `approval_unavailable`;
+   4. `inputResponses` is an object with exactly one member, `approve`, and the answer fits;
+   5. the call is decided again (above), and the result is a grant.
+   Only then is the nonce recorded as used, the `CALL_DECIDED` record written, and the call
+   forwarded, in that order.
+4. `inputResponses` with no `requestState` grants nothing: the call is handled as a first call.
+   A `requestState` that is present and fails a test is a denial, never a first call. The gate
+   asks once for a call and never answers a retry with a second `input_required`.
+5. A retry that never comes leaves the record of the question and no `CALL_DECIDED`, because the
+   gate does not hold the call (the specification says a server must not assume the client
+   retries). The bound of 4 in form A does not apply, since nothing waits. OPEN: a bound on the
+   questions that are out at one time, since each one writes a record.
+6. **Cancellation and the end.** In this revision the client sends `notifications/cancelled`, and
+   the page does not let a server send it for any purpose other than ending a subscription. The
+   gate holds no waiting call, so there is nothing to cancel and the gate sends no cancellation. A
+   `notifications/cancelled` is dropped as before. At end of input or `SIGTERM` nothing waits, so
+   the end writes nothing more than it does today.
+
+An example of a retry, as the official client sent it in the measurement, reduced to the members
+that matter (the first call and the retry carry different ids and the same `name` and
+`arguments`, and the client echoes `requestState`):
+
+```json
+{"id": 2, "method": "tools/call", "params": {"name": "danger", "arguments": {"x": 1},
+  "inputResponses": {"approve": {"action": "accept", "content": {"approve": true}}},
+  "requestState": "state-1"}}
+```
+
+**How the grant is recorded.** The record says which channel carried the answer: `client`. It
+does not say that a person approved. `CALL_DECIDED` gets a member `channel`, as 13.1 has it for a
+console decision (`channel: console`). It is written when an approval channel decided the call, and
+its value here is `client`, decided by the maintainer. The Hub's counters and the posture tally read `CALL_DECIDED`, which is
+why the member is there and not in another event. The member changes 8.6, and it is designed
+together with the other changes to the record, so that the format changes once. OPEN: the value
+that a terminal decision writes.
+
+**The limit.** The gate cannot tell who or what answered. It trusts the client to show the
+question to a person. A client, an extension or a hook in the client can answer `accept` with
+`approve: true` by itself, and the answer looks the same on the wire. An approval on this channel
+is the client's answer, not a fact about a person, and that is why the channel is opt-in (7.5.1,
+item 3) and why the record says `client`. No text of the gate may say that a person approved.
+
+**How this meets 7.5.1.** The opening of 7.5.1 says that nothing that arrives on the agent-facing
+transport is read as an approval answer. An elicitation answer arrives on that transport, so 7.5.1
+now says, after the principle: "The one exception is a channel that the operator selected under
+item 3." The `client` channel is that channel. Item 3 of 7.5.1 leaves two points open for a
+channel of this kind, the name of the option and the record that carries the selection. For this
+channel this subsection answers both: the option is `approval.channel: client`, and the record is
+`CALL_DECIDED`, with its member `channel`. This subsection does not edit 7.5.1. What 7.5.2 keeps of
+the principle: a message that does not answer a question the gate asked (form A) or does not carry
+a token the gate made (form B) is never read as an approval.
+
+**What is not known, and is measured before any code**, by hand with the maintainer:
+
+- which clients declare the capability, and which of them show the question to a person;
+- what a client shows for a message with new lines and for a boolean member;
+- what a client does on decline, on cancel, on closing the question, and when the gate times out;
+- whether a client has a setting or a hook that answers without a person;
+- whether a client sends other requests while a question is open (form A);
+- whether a client sends `notifications/cancelled` for a call it no longer waits for, and what it
+  does with a question that the gate withdraws;
+- whether a client implements the retry of 2026-07-28, and with how many rounds (the SDK's default is
+  10 rounds).
+
+The specification pages for the three revisions say nothing on timeouts of a question, or on
+whether a client may answer without a person, and no page read says that it must not. Their pages
+on cancellation are quoted above; they say nothing on how cancellation meets an elicitation or
+`input_required`. What this subsection measured is one SDK and a stub server that speaks raw
+JSON-RPC, not a client that people use.
+
+What the implementation PR tests first, as property tests committed before the code
+(CONTRIBUTING.md, "Property test before implementation"). None is written here:
+
+- for any JSON value as an answer, it grants if and only if it is `accept` with exactly
+  `{"approve": true}`, and the call then decided again is still `approve` with the same reason
+  and taint classes;
+- a host that did not declare the capability is never sent a question, in either form, and the
+  call is denied with `approval_unavailable`;
+- an answer with an unknown id, a second answer, and an answer after the deadline grant nothing
+  (form A);
+- a token that was changed in any byte, made under another key, expired, used twice, or carried
+  to a call with another server, tool or arguments is denied, and the nonce is recorded before the
+  forward (form B); with 1024 nonces used and not expired, a retry grants nothing;
+- a call that is still `approve` but with another taint or reason than the one shown is not
+  granted and is denied with `approval_stale`, in form A and in form B;
+- while a question waits, another call is decided and answered, and a timeout still denies; with 4
+  questions waiting, the fifth call is denied with `approval_unavailable` and no question is sent
+  for it;
+- a call that the host cancels while it waits is never forwarded, whatever answer follows; its
+  question is withdrawn, it gets no answer, and a `CALL_DECIDED` deny with `call_cancelled` is
+  written;
+- at end of input and at `SIGTERM`, every waiting call is denied with `session_ended` and recorded
+  before `SESSION_END`, inside the limit for the end;
+- a record of the question is written before the question is sent, and it holds no arguments;
+- text with control characters, a very long argument, and a secret in an argument come out
+  escaped, cut and hidden in the message; a message is at most 4000 characters, and a cut message
+  starts with the line that says how many characters are not shown;
+- learning mode sends no question;
+- a message on the host's stream that matches no question and carries no valid token never grants.
+
+**Implementation status.** Not implemented. The implementation is a separate PR after this
+subsection merges alone, and it builds first the form that the clients measured above use.
+
 ## 8. Integrity pinning and drift detection
 
 ### 8.1 Tool schema pinning
