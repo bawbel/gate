@@ -1368,8 +1368,8 @@ belongs to.
    The reason for `declared` on each call is that a record is read alone: in a SIEM feed, in a
    Hub batch, or in a file that was rotated while the gate ran (the writer reads the last record
    of the file at each append, 8.6), and then the `SESSION_START` that would say it is somewhere
-   else. OPEN: whether `declared` should be written only in
-   `SESSION_START`, which saves about 65 bytes in each call record.
+   else. The maintainer decided that `declared` is written in each call record too, which costs
+   about 65 bytes in each.
 4. **Where `claimed` comes from.** It depends on the revision the request declares, as the
    result fields of 2026-07-28 already do (`_declared_revision_result` in `mux/proxy.py`):
    - A request that declares 2026-07-28 in `params._meta["io.modelcontextprotocol/protocolVersion"]`
@@ -1386,7 +1386,7 @@ belongs to.
      `clientInfo` (a title, a description, icons, a website) are not read.
    - `claimed` is written whenever the client sends something the gate can use, and there is no
      setting that turns it off: the maintainer asked for a switch on `os` only, and a switch
-     on `claimed` would leave most logs without it. OPEN.
+     on `claimed` would leave most logs without it. The maintainer decided that there is none.
    - The 2026-07-28 text says that the value is self-reported by the sender, is not checked by
      the protocol, is meant for display, logging and debugging, and should not be relied on for
      decisions. The two 2025 texts say nothing on whether to rely on it. None of the three gives
@@ -1402,7 +1402,7 @@ belongs to.
      an escape in a stored value was made by the gate and not by the client;
    - the result is cut to 64 characters for a name and an account and 32 for a version, at the
      end of an escape and never inside one. When anything was cut, the part holds the member
-     `"cut": true`. The limits are OPEN.
+     `"cut": true`. The maintainer decided these limits.
 
    The stored text is printable ASCII, so it holds no control character, no bidirectional
    control and no lone surrogate, and a person who reads the file sees `\u202e` and not the
@@ -1441,10 +1441,10 @@ belongs to.
    another name, `getpass.getuser()` returned that name and `pwd.getpwuid(os.geteuid())` returned
    the account. If the lookup fails (no entry for the user id, as in a container that runs an
    arbitrary id), no `os` part is written and the gate writes one line to stderr that names the
-   reason and not the name. The gate starts. Windows is not measured. OPEN: the recommendation
-   is that a `gate.yaml` that turns the option on is a config error on Windows until a call is
-   chosen and measured there, because an option that is accepted and ignored is a silent
-   failure (3.1).
+   reason and not the name. The gate starts. Windows is not measured. On Windows a `gate.yaml`
+   that turns the option on is a config error until a call is chosen and measured there (the
+   maintainer decided this), because an option that is accepted and ignored is a silent failure
+   (3.1).
 8. **Personal data.** The account name is personal data, and so can be a declared value that
    is the name of a person. The Hub receives records as the gate wrote them (13.2). Measured
    with the ingest code of `develop`: a record with an `actor` member is accepted and stored
@@ -1472,6 +1472,29 @@ belongs to.
     runs, so does a log whose records carry it, and so does an old log that is continued with
     records that carry it. Readers decide by the presence of a member. The record carries no
     format version, and this text adds none.
+12. **The gate says at start which names it will write.** A key of `gate.yaml` that the gate does
+    not know is ignored without a message. Measured: `load_config` of `develop` loaded a
+    `gate.yaml` with `agnet`, `acts_four` and `record_os_acount` and gave no error and no warning.
+    A misspelled `agent` would leave the log without a declared name, and the operator would not
+    see it. So `serve`, with and without `--learn`, writes one more line on standard error at
+    each start, directly after the line that names the mode, so that the mode line does not move:
+
+    ```
+    bawbel-gate: names in the log: declared agent, declared acts_for; claimed client and version; os account off
+    ```
+
+    The line has three parts, separated by `; `, in this order and in these words: `declared`
+    followed by each key that is set, in the order `agent`, `acts_for`, or `declared none`;
+    `claimed client and version`; and `os account` followed by `on`, `off` or `not readable` (the
+    lookup of point 7 failed). It names kinds of names and never a value: a declared value is the
+    operator's text, an account name is personal data (point 8), and what the operator needs is
+    which key was read. A misspelled key shows as `declared none` or `os account off`. The line
+    is written after `gate.yaml` is loaded and the account is looked up, and before an upstream
+    server starts. It decides nothing and stops nothing. The documents that show the start output
+    (`docs/TRY-IT.md`, `docs/TESTING.md`, `docs/MANUAL-TEST.md`, `docs/SCANNER-AND-GATE.md`) and
+    the tests that pin it (`tests/test_pin_docs.py`, `tests/test_host_http2_preface.py`,
+    `tests/test_pin_enforcement_e2e.py`) change with it. A warning for every key that the gate
+    does not know is a separate change, and is not decided here.
 
 **One change of the record.** The designs that add members or events to these records should
 reach a release together, so that a person who reads the logs of a release meets the new shape
@@ -1481,7 +1504,7 @@ once. What they add, as of this text:
 |---|---|---|---|
 | `actor` (`declared`, `os`) | `SESSION_START` | this subsection | proposed |
 | `actor` (`declared`, `claimed`) | `CALL_DECIDED` | this subsection | proposed |
-| `channel`, and a record when an approval question is sent | `CALL_DECIDED`, a new event | draft [#429](https://github.com/bawbel/gate/pull/429) (7.5.2) | proposed |
+| `channel`, and the event `APPROVAL_REQUESTED` when an approval question is sent | `CALL_DECIDED`, a new event | draft [#429](https://github.com/bawbel/gate/pull/429) (7.5.2) | proposed |
 | the cause of an approval that ends without a yes | `CALL_DECIDED` | [#158](https://github.com/bawbel/gate/issues/158) | no design yet |
 | `gate_version` | `SESSION_START` | 8.6 above, [#345](https://github.com/bawbel/gate/issues/345) | not written by `develop` at 4c4a2c5 |
 
@@ -1489,7 +1512,7 @@ Size, measured with the writer of `develop` on a call record of 590 bytes: `clai
 typical client adds 63 bytes, and `declared` of typical names adds 65 more. At the largest
 sizes of points 5 and 6 (64, 64, 64 and 32 characters, with `cut`), a call record grows by 320
 bytes, and a Hub batch of 200 such records is 182,000 bytes against the limit of 1 MiB in 13.2.
-Whether the release carries them together is the maintainer's decision. OPEN.
+The maintainer decided that they go into one release.
 
 **Not decided here.** Rules that depend on a name (a manifest for one agent). Any way to check
 a name, for example a signed token. A second source for `claimed`, such as the HTTP transport
@@ -1511,6 +1534,11 @@ rows that say no record names a caller stay true until code exists.
 - a request that declares 2026-07-28 has the `claimed` of its own `_meta` and none from an
   earlier request, and a request of another revision has the claim of the last `initialize`;
 - a `gate.yaml` without the keys writes no `declared` and no `os`, and starts as before;
+- `serve` and `serve --learn` write the start line of point 12 directly after the mode line, once
+  for each start: with no key set it is `declared none; claimed client and version; os account
+  off`; with `agent` and `acts_for` set it lists both; with `agnet` set instead it says `declared
+  none`; with `record_os_account` on it says `os account on`, and `not readable` when the lookup
+  fails; a canary value in `agent` and the account name are not in it;
 - each invalid value of `agent`, `acts_for` and `record_os_account` is a config error that
   names the key, and a canary value put in the invalid value is not in the message;
 - with `record_os_account` off, no record holds an account; on, `SESSION_START` holds it and
