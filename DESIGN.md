@@ -1513,15 +1513,19 @@ edit. It then prints what to add to the MCP client and what to review.
 **Before it starts anything.** Each test is made before the server runs, and a failure writes
 nothing and exits with status 1 and one line on standard error that names the test:
 
-1. `NAME` matches `^[a-z0-9][a-z0-9-]{1,63}$`. The manifest schema asks for
-   `^[a-z0-9][a-z0-9._-]{1,63}$` in `subject.name` (4.2). `init` leaves out `_` and `.`: 3.2 splits
-   a tool name at the first `__`, so a server name that holds `__` or ends in `_` makes the name
-   of a tool ambiguous, and `.` is no help in a file name. OPEN: the pattern.
+1. `NAME` matches `^[a-z0-9][a-z0-9._-]{1,63}$`, the pattern of `subject.name` in the manifest
+   schema (4.2), so that the manifest `init` writes loads. Measured on `develop` at 846c844: that
+   pattern accepts `a__b` and `a_`, and 3.2 splits a tool name at the first `__`. The tool `tool`
+   of a server `a__b` is `a__b__tool`, which splits into the server `a` and the tool `b__tool`,
+   and the tool of a server `a_` splits into `a` and `_tool`. The loader of `gate.yaml` does not
+   look at the name. OPEN: whether `init`, or the loader of `gate.yaml`, refuses a name that holds
+   `__` or ends in `_`. This subsection does not.
 2. Neither target path exists: `gate.yaml` and `NAME.cap.yaml` in the directory. The directory is
    the current directory, or the one that the option `--dir DIR` names. A regular file, a
    directory, a symbolic link and a broken symbolic link are all "exists". The test does not
    follow a link. `init` never replaces or edits a file it did not make, so a second server goes
-   into another directory (`--dir`), or by hand. OPEN: a later command that adds a server.
+   into another directory (`--dir`), or by hand. There is no command that adds a second server
+   to these files yet; the maintainer decided that.
 3. The directory exists and can be written.
 4. No argument of `COMMAND` looks like a secret, by the scan that the approval prompt uses (7.5).
    The command line is written to `gate.yaml` and printed, so a token on it would be copied to a
@@ -1548,7 +1552,7 @@ before it answers, if the handshake fails, if the answer is not a `tools/list` r
 if the server writes to its standard output something that is not JSON-RPC, if there are no
 tools, if there are more than 1000 tools, or if the answer has not come within T seconds. T is
 120 seconds, because the first start of a server that is fetched with a tool such as `npx` can
-take that long, and the option `--timeout SECONDS` sets it (OPEN: the name of the option, and its
+take that long, and the option `--timeout SECONDS` sets it (the name of the option is decided; OPEN: its
 largest value). `serve` has no such limit, and a person waits at `init`. A signal ends the server
 the same way and exits with status 1. The line on standard error names the step and repeats none
 of the server's text (3.3).
