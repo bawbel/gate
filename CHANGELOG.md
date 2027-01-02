@@ -13,6 +13,18 @@ itemized here; this file picks up from that baseline.
 
 ### Fixed
 
+- **Behaviour change:** a grant in a capability manifest may name a tool with a hyphen or a dot
+  (#431, DESIGN.md 4.2). The pattern for a grant name is `^([a-zA-Z0-9_.-]+|\*)$`. Before, a
+  manifest with a grant named `list-files` was refused at load. The grant name is compared with
+  the tool name as text: `.` and `-` are plain characters, and only a lone `*` is the wildcard.
+  `learn synthesize` wrote a grant for such a tool, and the manifest it wrote could not be
+  loaded. It now writes one that loads. A tool whose name cannot be a grant name (a space, a
+  non-ASCII letter, an empty name) gets no grant and one line on standard error, where before it
+  got an `approve` grant that made the draft unloadable. `*` covers it. The closing line of a
+  draft counts the tools left without a grant.
+  `learn synthesize` also writes a draft only if the manifest loader accepts it. A server whose
+  draft would not load (a server name that `subject.name` refuses, two records for one tool)
+  gets no file and one line on standard error, and the other servers are still written.
 - **Behaviour change:** a gate that is stopped with `SIGTERM` ends its session as it does on
   `SIGINT` (#417, DESIGN.md 6.2). It ends the upstream servers, writes `SESSION_END`, prints the
   chain head to stderr and exits with status 0, with and without `--learn`. Before, it was killed

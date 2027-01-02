@@ -23,6 +23,7 @@ from tests.pin_helpers import BASE_MANIFEST, run_cli, write_gate_yaml, write_too
 
 CANARY = "CANARY-8d41c6e0-must-not-print"
 CANARY_NAME = "CANARY_8d41c6e0_must_not_print"  # a valid tool name, for a duplicate grant name
+CANARY_SPACED = "CANARY 8d41c6e0 must not print"  # not a grant name: DESIGN.md 4.2 refuses a space
 NUMBER = 7424242
 PIECES = ("8d41c6e0", str(NUMBER))  # a part of the string or the number counts as repeating it
 
@@ -69,7 +70,7 @@ SCHEMA_CASES = {
     "enum-subject-kind": _set(("subject", "kind"), CANARY),
     "const-schema": _set(("schema",), CANARY),
     "pattern-subject-name": _set(("subject", "name"), CANARY),
-    "pattern-tool-name": _set((*TOOL, "name"), CANARY),
+    "pattern-tool-name": _set((*TOOL, "name"), CANARY_SPACED),
     "pattern-provenance-class": _set(("provenance_class",), CANARY),
     "pattern-sha256": _set(("subject", "tool_schema_integrity"), CANARY),
     # minimum and maximum

@@ -155,9 +155,18 @@ def load_manifest(path: Path, server_name: str) -> Manifest:
     """Load and validate a capability manifest YAML file."""
     raw_text = read_manifest_text(path)
     raw = parse_manifest_text(raw_text, path)
+    check_manifest(raw, path)
+    return _build(raw, server_name, raw_text)
+
+
+def check_manifest(raw: dict, path: Path) -> None:
+    """The checks that `load_manifest` makes on a parsed manifest, before it builds one.
+
+    `learn synthesize` makes them before it writes a draft (DESIGN.md 7.5), so that a draft it
+    wrote loads. Raises ManifestError. The message holds no value from the manifest (3.4).
+    """
     _validate_schema(raw, path)
     _validate_semantics(raw, path)
-    return _build(raw, server_name, raw_text)
 
 
 # ---------------------------------------------------------------------------
