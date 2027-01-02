@@ -368,6 +368,29 @@ def lint(
         sys.exit(1)
 
 
+def _warn_grants_matching_no_tool(
+    manifest_raw: dict, manifest_file: Path, tools: list, tools_file: Path
+) -> None:
+    """One stderr line for each grant other than `*` that names no tool of the tools file (5.4).
+
+    Only an entry that is an object with a string name counts as a tool. The exit status and
+    standard output of the command are not touched.
+    """
+    from bawbel_gate.policy.unmatched import grants_matching_no_tool, quote, warning_lines
+
+    # verify applies no schema to the manifest (DESIGN.md 5.4): any shape under `grants` is
+    # possible, and what is not a mapping with a list of grants holds no rule.
+    section = manifest_raw.get("grants")
+    grants = section.get("tools") if isinstance(section, dict) else None
+    if not isinstance(grants, list):
+        grants = []
+    names = [g["name"] for g in grants if isinstance(g, dict) and isinstance(g.get("name"), str)]
+    offered = [t["name"] for t in tools if isinstance(t, dict) and isinstance(t.get("name"), str)]
+    rules = grants_matching_no_tool(names, offered)
+    for line in warning_lines("manifest", manifest_file.name, rules, quote(tools_file.name)):
+        click.echo(f"bawbel-gate: warning: {line}", err=True)
+
+
 # ---------------------------------------------------------------------------
 # verify - tool schema pinning check and re-pin
 # ---------------------------------------------------------------------------
@@ -410,6 +433,8 @@ def verify(tools_json: Path, manifest_file: Path, accept: bool) -> None:
     if not isinstance(subject, dict):
         click.echo(f"bawbel-gate: {manifest_file.name}: subject must be a mapping", err=True)
         sys.exit(1)
+
+    _warn_grants_matching_no_tool(manifest_raw, manifest_file, tools, tools_json)
 
     def _save() -> None:
         manifest_file.write_text(

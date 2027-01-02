@@ -41,8 +41,8 @@ OLD_APPROVAL_TEXT = ("approval_denied", "denied by operator", "was consumed", "g
 NEW_APPROVAL_TEXT = ("approval_unavailable", "asks nobody", "answered")
 # What the README says about a description that changes during a session, and the line of
 # proxy.py each statement rests on: (line range, text that must be on those lines).
-CITED = {(255, 257): "_check_drift", (495, 495): "notification", (584, 584): "merged_tools",
-         (593, 593): "_handle_tools_call"}
+CITED = {(258, 260): "_check_drift", (513, 513): "notification", (602, 602): "merged_tools",
+         (611, 611): "_handle_tools_call"}
 
 
 def _bullets(text: str) -> list[str]:

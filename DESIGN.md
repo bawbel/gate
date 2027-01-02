@@ -787,6 +787,72 @@ tokens, Vault tokens `hvs.`), PEM blocks, JWT structure, and Shannon entropy >= 
 over windows >= 24 chars. Detection is a `deny`, never an `approve`: a human approving
 a secret leak under time pressure is not a control.
 
+### 5.4 A grant that matches no tool
+
+A grant whose `name` is not `*` and is the name of no tool that its server offers is never
+selected in step 1 of 5.2. The usual cause is a misspelled name: the call that the author meant
+to deny is then resolved by the `*` grant. The gate says so on standard error and changes no
+decision.
+
+1. **When.** For each server, after the gate has read the answer to `tools/list` (3.3), in
+   enforcement mode and in learning mode. A server that is suspended (3.3, 8.1) gets no such
+   line, and neither does a server whose answer to `tools/list` was an error: the gate read no
+   tool list from it. An answer that lists no tools is a tool list, so each grant other than `*`
+   then matches nothing.
+2. **What.** For each grant other than `*` whose `name` is not equal to the name of any tool in
+   the answer, one line on standard error, in the form of the other startup warnings:
+   `bawbel-gate: warning: server "files": rule "delete_allx" matches no tool in the tools/list
+   answer`. The comparison is the one of 5.2, step 1: the name is equal, as text, to the tool
+   name as the server gave it. The line says nothing about the effect of the grant. Argument
+   guards and taint rules are not grants and get no line.
+3. **Escaping.** A server name comes from `gate.yaml`, where nothing limits it. A rule name
+   comes from a manifest, where the schema limits the characters it may hold (4.2) and does not
+   limit its length. A file name comes from the command line. Each one is cut to its
+   first 80 characters, then written as a JSON string, with every character outside printable
+   ASCII written as an escape, and `...` follows the closing quote of a cut text. A line
+   therefore holds no newline and no terminal escape sequence, and each name in it is bounded.
+   The line holds no text that the server sent.
+4. **How many.** At most 20 rule lines for a server. When more grants match no tool, one more
+   line gives the number that are not shown: `bawbel-gate: warning: server "files": more rules
+   that match no tool are not shown (7)`.
+5. **verify.** `bawbel-gate verify TOOLS_JSON MANIFEST` holds both files. It writes the same
+   lines to standard error for the grants of MANIFEST and the tools of TOOLS_JSON, with the
+   name of the manifest file in place of the server and the name of the tools file at the end:
+   `bawbel-gate: warning: manifest "files.cap.yaml": rule "delete_allx" matches no tool in
+   "tools.json"`. Only entries that are objects with a string `name` count as tools for this
+   purpose. Its exit status and its standard output do not change. `verify` does not apply the
+   schema to MANIFEST. A `grants` member that is not a mapping, a `tools` member that is not a
+   list, and a grant that is not an object with a string `name` hold no rule for this purpose:
+   they give no line and no error from this check, and the command ends as it ends without it.
+6. **No decision changes.** The lines change no effect, no reason, no exit status, no audit
+   record and nothing on standard output. 5.2 is unchanged. A process that has no standard
+   error (no file descriptor 2) writes no such line, and no other warning, anywhere: a warning
+   is never written to standard output.
+
+What a line does not say: that the grant is wrong. The gate compares the grants with the one
+`tools/list` answer it read at the start of the session. A tool that a server offers only later,
+or in another mode, is not in that answer.
+
+What the implementation PR tests first. None is written here:
+
+- a grant that names no tool gives one line that names the server and the rule, in enforcement
+  mode and in learning mode, and the call to the tool it was meant for gets the effect it got
+  before;
+- a grant that names a tool of the server gives no line, and neither does `*`;
+- a suspended server, a server that ended before it answered `tools/list` and an error answer
+  give no line about rules;
+- a server name with a newline, an escape sequence or non-ASCII text, a rule name of more than
+  80 characters, and a file name with a newline in `verify`, are each written as one escaped
+  line;
+- 25 grants that match nothing give 20 rule lines and one line with the number 5, 20 give 20
+  lines and no such line, and 21 give 20 and one with the number 1;
+- `verify` writes the same line and keeps its exit status and its standard output;
+- `verify` on a manifest whose `grants` is text, a list, a number or null, or whose `tools` is a
+  number, `true`, text or a mapping, or holds entries that are not objects, ends as it does
+  without the check (exit 0, the same standard output, no line, no traceback), with and without
+  `--accept`;
+- the audit log holds the same records with and without such a grant.
+
 ## 6. Session state machine
 
 ### 6.1 Session state

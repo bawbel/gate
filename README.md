@@ -423,6 +423,20 @@ tools withheld until the operator reviews the changed tool definitions and runs
 `bawbel-gate verify --accept`, which stores the new hash. `verify` reports the stored
 and current hashes; it does not produce a diff.
 
+A grant other than `*` whose name is the name of no tool gets one line on standard error,
+from `verify` for the tools file it is given and from `serve` after `tools/list` (with or
+without `--learn`), for example:
+
+```text
+bawbel-gate: warning: manifest "github-mcp.cap.yaml": rule "delete_issue_typo" matches no tool in "github-tools.json"
+```
+
+A misspelled name is the usual cause: the call that the rule was meant for is decided by the
+`*` grant. The line changes no decision, no audit record, no standard output and no exit status
+of `verify`. It is written for at most 20 rules of a server, and then one line gives the number
+that are not shown. The gate compares the grants with the one `tools/list` answer that it read;
+a server that gave no tool list, or is suspended, gets no such line.
+
 Merge an AVE record's mitigation stanza into a manifest:
 
 ```bash

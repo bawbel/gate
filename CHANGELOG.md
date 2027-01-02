@@ -11,6 +11,17 @@ itemized here; this file picks up from that baseline.
 
 ## [Unreleased]
 
+### Added
+
+- A grant other than `*` that matches no tool of its server gives one warning line on standard
+  error (#425, DESIGN.md 5.4). `serve` writes it after `tools/list`, in enforcement and in
+  learning mode, and `bawbel-gate verify` writes it for the manifest and the tools file it is
+  given. The usual cause is a misspelled name: the call that the rule was meant for is decided
+  by the `*` grant. The line names the server (or the manifest file) and the rule, as an escaped
+  string. At most 20 lines for a server, then one line with the number not shown. A server that
+  is suspended, or whose `tools/list` was answered with an error, gets none. No decision, audit
+  record, standard output or exit status changes.
+
 ### Fixed
 
 - **Behaviour change:** a gate that is stopped with `SIGTERM` ends its session as it does on
@@ -21,6 +32,7 @@ itemized here; this file picks up from that baseline.
   upstream server, to finish. When that has passed it writes one line to stderr and exits with
   status 1. A `SIGTERM` during the end does not interrupt it. No other signal is handled: `SIGHUP`
   and `SIGKILL` still end the gate without `SESSION_END`.
+
 ### Changed
 
 - **Behaviour change:** `serve --console` writes the console URL line to standard error, where
