@@ -1384,6 +1384,9 @@ belongs to.
      the run. A second `initialize` replaces them. Nothing is stored between runs.
    - `client` is the `name` member and `version` is the `version` member. Other members of
      `clientInfo` (a title, a description, icons, a website) are not read.
+   - `claimed` is written whenever the client sends something the gate can use, and there is no
+     setting that turns it off: the maintainer asked for a switch on `os` only, and a switch
+     on `claimed` would leave most logs without it. OPEN.
    - The 2026-07-28 text says that the value is self-reported by the sender, is not checked by
      the protocol, is meant for display, logging and debugging, and should not be relied on for
      decisions. The two 2025 texts say nothing on whether to rely on it. None of the three gives
