@@ -1379,6 +1379,245 @@ written before this change has no `upstream_env`.
 GATE-90 ([#345](https://github.com/bawbel/gate/issues/345)) adds `gate_version` to the same
 `SESSION_START` record. The two members make one record change.
 
+The optional member `actor`, which says who was acting and for whom, is proposed in 8.7. It is
+not written by the gate yet.
+
+### 8.7 Who was acting, and for whom
+
+**Implementation status: proposed, not implemented.** Tracked in
+[#435](https://github.com/bawbel/gate/issues/435). Nothing here is decided until the maintainer
+accepts it. Points that are still open are marked OPEN. This subsection adds no code, and it
+changes no decision the gate makes.
+
+The audit log names no caller. This subsection adds one optional member, `actor`, to two
+records. It holds up to three parts, and each part says where its names came from. The names
+are text that a source wrote. The gate does not check any of them, and nothing in the gate reads
+one to decide.
+
+**What the gate can know.** The gate runs on one machine and speaks to its host on standard
+input and output. Nobody proves there who the host is or which agent it runs. Measured with the
+real `serve` command on `develop` at 846c844: `SESSION_START` is in the audit file before the
+gate has read any message from the host, so it cannot hold anything the host sends. The name and
+version that the host sends in `initialize`, and in `params._meta` of a later request, are in no
+record and not on stderr. The gate has no setting in which an operator says which agent a gate
+belongs to.
+
+**Three sources, never mixed.**
+
+| Source | Example | Who can change it | Written |
+|---|---|---|---|
+| `declared` | `agent: release-helper`, `acts_for: platform-team` in `gate.yaml` | whoever can edit `gate.yaml` | in `SESSION_START`, and in each `CALL_DECIDED` |
+| `claimed` | the client name and version that the client sends | the client, freely | in each `CALL_DECIDED` |
+| `os` | the account that runs the gate | the operating system | in `SESSION_START`, only when the operator turns it on |
+
+```json
+"actor": {
+  "declared": {"agent": "release-helper", "acts_for": "platform-team"},
+  "claimed": {"client": "claude-code", "version": "2.1.3"}
+}
+```
+
+1. **One part for each source.** `declared`, `claimed` and `os` are three members of `actor`,
+   and a value is never copied from one to another, merged with another or chosen between. A
+   reader that wants the name of the agent reads the part it chooses, and the part is named in
+   the record.
+2. **Left out when empty.** A part that has no value is not written, and `actor` is not written
+   when it has no part. A record without `actor`, or without a part, says that nothing was
+   recorded. It never says that there is no agent or that the agent is unknown. A record
+   written before this change has no `actor`.
+3. **Where each part is written.** `SESSION_START` carries `declared` and `os`: both are known
+   when the gate starts and cannot change while it runs. It cannot carry `claimed`, because the
+   host has not spoken yet (measured above). `CALL_DECIDED` carries `declared` and `claimed`,
+   for every call the gate records, a denial included, in `serve` and in `serve --learn`.
+   `os` is not repeated there, so that a personal name is written once for each run and not
+   once for each call. `DRIFT_DETECTED`, `SESSION_CLEAR` and `SESSION_END` carry no `actor`.
+   The reason for `declared` on each call is that a record is read alone: in a SIEM feed, in a
+   Hub batch, or in a file that was rotated while the gate ran (the writer reads the last record
+   of the file at each append, 8.6), and then the `SESSION_START` that would say it is somewhere
+   else. The maintainer decided that `declared` is written in each call record too, which costs
+   about 65 bytes in each.
+4. **Where `claimed` comes from.** It depends on the revision the request declares, as the
+   result fields of 2026-07-28 already do (`_declared_revision_result` in `mux/proxy.py`):
+   - A request that declares 2026-07-28 in `params._meta["io.modelcontextprotocol/protocolVersion"]`
+     uses only `params._meta["io.modelcontextprotocol/clientInfo"]` of that request. The
+     revision makes the key optional and tells a server not to rely on earlier requests for
+     the identity of the client, so the gate never carries a claim from one request to the
+     next. A request that has none has no `claimed`, even after an earlier request had one.
+     The claim can therefore differ between two calls, and each record says what its own call
+     carried.
+   - Any other request uses the `clientInfo` of the last `initialize` request the gate
+     answered. The gate keeps only the two values it needs, `name` and `version`, in memory for
+     the run. A second `initialize` replaces them. Nothing is stored between runs.
+   - `client` is the `name` member and `version` is the `version` member. Other members of
+     `clientInfo` (a title, a description, icons, a website) are not read.
+   - `claimed` is written whenever the client sends something the gate can use, and there is no
+     setting that turns it off: the maintainer asked for a switch on `os` only, and a switch
+     on `claimed` would leave most logs without it. The maintainer decided that there is none.
+   - The 2026-07-28 text says that the value is self-reported by the sender, is not checked by
+     the protocol, is meant for display, logging and debugging, and should not be relied on for
+     decisions. The two 2025 texts say nothing on whether to rely on it. None of the three gives
+     a limit on its length or its characters.
+5. **Claimed text is cut and escaped before it is stored or shown.** The same function is used
+   for the client's `name` and `version` and for the account name of `os`, and it runs before
+   anything is put into a record:
+   - a value that is not a string is left out, and so is an empty one;
+   - each character is kept if it is printable ASCII (U+0020 to U+007E) and not a backslash.
+     Every other character is written as the six characters `\uXXXX` (four lower case
+     hexadecimal digits) for each UTF-16 code unit of the character: a character above U+FFFF
+     gives two escapes and a lone surrogate gives one. The backslash is written `\u005c`, so
+     an escape in a stored value was made by the gate and not by the client;
+   - the result is cut to 64 characters for a name and an account and 32 for a version, at the
+     end of an escape and never inside one. When anything was cut, the part holds the member
+     `"cut": true`. The maintainer decided these limits.
+
+   The stored text is printable ASCII, so it holds no control character, no bidirectional
+   control and no lone surrogate, and a person who reads the file sees `\u202e` and not the
+   character. Every place that shows a record shows the stored text as it is, and none decodes
+   the escapes. This matters for the log itself: measured on `develop`, the writer raises
+   `UnicodeEncodeError` on a record that holds a lone surrogate, which a client can send
+   (`json.loads` accepts the escape), and the record of a call that cannot be written is a call
+   that is not forwarded (8.6, "No record, no forward"). Measured on the same code, text with
+   U+202E is written into the file as raw bytes. The text is written in no place other than these two records.
+6. **The `declared` keys.** `gate.yaml` gets two optional keys at the top level:
+
+   ```yaml
+   agent: release-helper       # which agent this gate belongs to
+   acts_for: platform-team     # for whom it acts
+   ```
+
+   Each is 1 to 64 printable ASCII characters, with no space at either end. Any other value
+   (not a string, empty, longer, or with another character) is a config error at load. The
+   message names the key and never repeats the value, as for the manifest (4.2). A declared
+   value is the operator's own text, so it is refused and not cut. Both keys are free text: the
+   gate does not parse them, and `acts_for` is not looked up anywhere. The schema name
+   `bawbel/gate-config/v1` does not change, because the keys are optional. A gate from before
+   this change reads the keys it knows and ignores the rest, so it starts and records nothing
+   (measured: `load_config` of `develop` loaded a `gate.yaml` that sets all three keys, with no
+   error and no warning). The operator of such a gate sees no error.
+7. **The `os` part is off by default.** A third optional key turns it on:
+
+   ```yaml
+   record_os_account: false    # default; true writes actor.os.account in SESSION_START
+   ```
+
+   The name of the key is OPEN. A value that is not `true` or `false` is a config error. The
+   account is what the operating system says for the user of the process: on Linux and macOS
+   `pwd.getpwuid(os.geteuid()).pw_name`. It is not `getpass.getuser()`, which reads the
+   environment variables `LOGNAME` and `USER` first. Measured: with `LOGNAME` and `USER` set to
+   another name, `getpass.getuser()` returned that name and `pwd.getpwuid(os.geteuid())` returned
+   the account. If the lookup fails (no entry for the user id, as in a container that runs an
+   arbitrary id), no `os` part is written and the gate writes one line to stderr that names the
+   reason and not the name. The gate starts. Windows is not measured. On Windows a `gate.yaml`
+   that turns the option on is a config error until a call is chosen and measured there (the
+   maintainer decided this), because an option that is accepted and ignored is a silent failure
+   (3.1).
+8. **Personal data.** The account name is personal data, and so can be a declared value that
+   is the name of a person. The Hub receives records as the gate wrote them (13.2). Measured
+   with the ingest code of `develop`: a record with an `actor` member is accepted and stored
+   unchanged. So `os.account` goes to the Hub as soon as the gate is enrolled, and this text
+   adds no setting that keeps it local. The chain covers every member, and no command of the
+   gate removes or rewrites a record (8.6, "A log that is already broken this way"), so a name
+   that was written stays in that file. Turning the option off stops later `SESSION_START`
+   records from carrying it. Documentation says both, next to the option. Declared values should
+   be names of a role or a team.
+9. **No decision changes.** The decision of a call is made before `actor` is built, from the
+   same inputs as now. No module of policy, taint or approval reads `actor`, a claimed value or
+   a declared value, and the approval prompt (7.5) is not changed by this text. A name
+   never allows, denies or approves anything, and a gate with and without names gives the same
+   effect and reason for the same calls.
+10. **What a name is called.** Each name is shown with its source beside it (declared in
+    `gate.yaml`, claimed by the client, given by the operating system). No text of the gate, its
+    documents or its output says that a name was checked, and none presents a claimed name as a
+    fact about the client or about a person. A host that runs several agents through one gate
+    shows the name of the host, or of whatever it sends, and the gate cannot tell them apart.
+    The threat model row for agent identity spoofing does not change.
+11. **Old logs and old readers.** Every member here is optional and is added, never renamed,
+    moved or removed. The hash construction is not touched (8.6, pinned by
+    `tests/test_audit_construction.py`). Measured on `develop` with the real writer and
+    verifier: a log of records without the member passes the chain check that `audit verify`
+    runs, so does a log whose records carry it, and so does an old log that is continued with
+    records that carry it. Readers decide by the presence of a member. The record carries no
+    format version, and this text adds none.
+12. **The gate says at start which names it will write.** A key of `gate.yaml` that the gate does
+    not know is ignored without a message. Measured: `load_config` of `develop` loaded a
+    `gate.yaml` with `agnet`, `acts_four` and `record_os_acount` and gave no error and no warning.
+    A misspelled `agent` would leave the log without a declared name, and the operator would not
+    see it. So `serve`, with and without `--learn`, writes one more line on standard error at
+    each start, directly after the line that names the mode, so that the mode line does not move:
+
+    ```
+    bawbel-gate: names in the log: declared agent, declared acts_for; claimed client and version; os account off
+    ```
+
+    The line has three parts, separated by `; `, in this order and in these words: `declared`
+    followed by each key that is set, in the order `agent`, `acts_for`, or `declared none`;
+    `claimed client and version`; and `os account` followed by `on`, `off` or `not readable` (the
+    lookup of point 7 failed). It names kinds of names and never a value: a declared value is the
+    operator's text, an account name is personal data (point 8), and what the operator needs is
+    which key was read. A misspelled key shows as `declared none` or `os account off`. The line
+    is written after `gate.yaml` is loaded and the account is looked up, and before an upstream
+    server starts. It decides nothing and stops nothing. The documents that show the start output
+    (`docs/TRY-IT.md`, `docs/TESTING.md`, `docs/MANUAL-TEST.md`, `docs/SCANNER-AND-GATE.md`) and
+    the tests that pin it (`tests/test_pin_docs.py`, `tests/test_host_http2_preface.py`,
+    `tests/test_pin_enforcement_e2e.py`) change with it. A warning for every key that the gate
+    does not know is a separate change, and is not decided here.
+
+**One change of the record.** The designs that add members or events to these records should
+reach a release together, so that a person who reads the logs of a release meets the new shape
+once. What they add, as of this text:
+
+| Member or event | Record | Where it is designed | State |
+|---|---|---|---|
+| `actor` (`declared`, `os`) | `SESSION_START` | this subsection | proposed |
+| `actor` (`declared`, `claimed`) | `CALL_DECIDED` | this subsection | proposed |
+| `channel`, and the event `APPROVAL_REQUESTED` when an approval question is sent | `CALL_DECIDED`, a new event | draft [#429](https://github.com/bawbel/gate/pull/429) (7.5.2) | proposed |
+| the cause of an approval that ends without a yes | `CALL_DECIDED` | [#158](https://github.com/bawbel/gate/issues/158) | no design yet |
+| `gate_version` | `SESSION_START` | 8.6 above, [#345](https://github.com/bawbel/gate/issues/345) | not written by `develop` at 846c844 |
+
+Size, measured with the writer of `develop` on a call record of 590 bytes: `claimed` of a
+typical client adds 63 bytes, and `declared` of typical names adds 65 more. At the largest
+sizes of points 5 and 6 (64, 64, 64 and 32 characters, with `cut`), a call record grows by 320
+bytes, and a Hub batch of 200 such records is 182,000 bytes against the limit of 1 MiB in 13.2.
+The maintainer decided that they go into one release.
+
+**Not decided here.** Rules that depend on a name (a manifest for one agent). Any way to check
+a name, for example a signed token. A second source for `claimed`, such as the HTTP transport
+of a later revision. An attribute on the OTel span (8.5), a display of the names in the
+console or the Hub, and a command that shows a session (`audit show`): each reads these
+members and is its own change. The `docs/IMPLEMENTATION_STATUS.md` and `docs/THREAT_MODEL.md`
+rows that say no record names a caller stay true until code exists.
+
+**What the implementation PR tests first,** as property tests committed before the code
+(CONTRIBUTING.md, "Property test before implementation"). None is written here:
+
+- for any text, including a lone surrogate, control characters, U+202E and a string of a million
+  characters, the function of point 5 returns printable ASCII within the limit, writes a
+  backslash only as `\u005c` or as the start of an escape it made, and a record that holds the
+  result is written and passes the chain check;
+- a call whose client sends a lone surrogate as its name is forwarded and recorded;
+- the same calls give the same effect, reason and taint with no names, with declared names, and
+  with a claimed name in each revision;
+- a request that declares 2026-07-28 has the `claimed` of its own `_meta` and none from an
+  earlier request, and a request of another revision has the claim of the last `initialize`;
+- a `gate.yaml` without the keys writes no `declared` and no `os`, and starts as before;
+- `serve` and `serve --learn` write the start line of point 12 directly after the mode line, once
+  for each start: with no key set it is `declared none; claimed client and version; os account
+  off`; with `agent` and `acts_for` set it lists both; with `agnet` set instead it says `declared
+  none`; with `record_os_account` on it says `os account on`, and `not readable` when the lookup
+  fails; a canary value in `agent` and the account name are not in it;
+- each invalid value of `agent`, `acts_for` and `record_os_account` is a config error that
+  names the key, and a canary value put in the invalid value is not in the message;
+- with `record_os_account` off, no record holds an account; on, `SESSION_START` holds it and
+  `CALL_DECIDED` does not, and `LOGNAME` in the environment does not change it;
+- a log written by 0.2.0, kept as a fixture, passes the chain check after the change, and
+  records that carry `actor` are accepted by the Hub ingest code and stored unchanged.
+
+**Not measured.** How a client that people use fills `clientInfo`, and whether one sets a
+different name in each request. Windows. The SDK client in 2026-07-28 mode was seen to send
+`io.modelcontextprotocol/clientInfo` in the `_meta` of each request, and nothing else was
+run. The text of the three revisions was read through a page-reading tool and not by the
+author: the list of members of `Implementation` is a summary of the schema page.
+
 ## 9. AVE records: schema 1.3.0
 
 The gate targets AVE records at schema 1.3.0, published by AVE, a separate project, also
@@ -1833,8 +2072,9 @@ not an architectural one.
   The hub issues a per-gate mTLS client certificate; the certificate CN is the
   `gate_id`. Enrollment tokens are single-use, minted by the hub CLI.
 - Attribution is structural: every audit record arrives on an authenticated channel
-  bound to one `gate_id`, and chains are verified per `(gate_id, session)`. There is
-  no self-reported identity anywhere in the pipeline.
+  bound to one `gate_id`, and chains are verified per `(gate_id, session)`. No name
+  inside a record is used to attribute it: the names of 8.7 are recorded text, and the hub reads
+  none of them.
 - Developer display names map to `gate_id` in hub config; the hub never needs
   workstation credentials, directory integration, or agents beyond the gate itself.
   (SSO for console viewers is a v1.1 hub concern, not a gate concern.)
