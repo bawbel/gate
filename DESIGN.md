@@ -1330,7 +1330,7 @@ one to decide.
 
 **What the gate can know.** The gate runs on one machine and speaks to its host on standard
 input and output. Nobody proves there who the host is or which agent it runs. Measured with the
-real `serve` command on `develop` at 4c4a2c5: `SESSION_START` is in the audit file before the
+real `serve` command on `develop` at 846c844: `SESSION_START` is in the audit file before the
 gate has read any message from the host, so it cannot hold anything the host sends. The name and
 version that the host sends in `initialize`, and in `params._meta` of a later request, are in no
 record and not on stderr. The gate has no setting in which an operator says which agent a gate
@@ -1506,7 +1506,7 @@ once. What they add, as of this text:
 | `actor` (`declared`, `claimed`) | `CALL_DECIDED` | this subsection | proposed |
 | `channel`, and the event `APPROVAL_REQUESTED` when an approval question is sent | `CALL_DECIDED`, a new event | draft [#429](https://github.com/bawbel/gate/pull/429) (7.5.2) | proposed |
 | the cause of an approval that ends without a yes | `CALL_DECIDED` | [#158](https://github.com/bawbel/gate/issues/158) | no design yet |
-| `gate_version` | `SESSION_START` | 8.6 above, [#345](https://github.com/bawbel/gate/issues/345) | not written by `develop` at 4c4a2c5 |
+| `gate_version` | `SESSION_START` | 8.6 above, [#345](https://github.com/bawbel/gate/issues/345) | not written by `develop` at 846c844 |
 
 Size, measured with the writer of `develop` on a call record of 590 bytes: `claimed` of a
 typical client adds 63 bytes, and `declared` of typical names adds 65 more. At the largest
