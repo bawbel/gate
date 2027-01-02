@@ -22,6 +22,9 @@ itemized here; this file picks up from that baseline.
   non-ASCII letter, an empty name) gets no grant and one line on standard error, where before it
   got an `approve` grant that made the draft unloadable. `*` covers it. The closing line of a
   draft counts the tools left without a grant.
+  `learn synthesize` also writes a draft only if the manifest loader accepts it. A server whose
+  draft would not load (a server name that `subject.name` refuses, two records for one tool)
+  gets no file and one line on standard error, and the other servers are still written.
 - **Behaviour change:** a gate that is stopped with `SIGTERM` ends its session as it does on
   `SIGINT` (#417, DESIGN.md 6.2). It ends the upstream servers, writes `SESSION_END`, prints the
   chain head to stderr and exits with status 0, with and without `--learn`. Before, it was killed
