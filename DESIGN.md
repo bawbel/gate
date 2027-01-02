@@ -1119,8 +1119,12 @@ denies, and a denial is recorded like any other denial:
 | an error answer, or an answer that does not fit (no `content`, `{}`, `"true"` as text, another member as well, an action the gate does not know, a result that is not an object) | denied, `approval_answer_invalid` |
 
 `approval_answer_invalid` is a new reason, so that the log tells a person who said no from a client
-that sent something unusable. The reasons are a closed set (`docs/LANGUAGE.md`), so the
-implementation adds it to that set and to the tests that pin it.
+that sent something unusable. Three more reasons are new on this channel: `approval_stale`, when
+the decision of the call changed while the question was out ("Deciding again", point 3);
+`call_cancelled`, when the host cancelled the call while it waited (form A, point 5); and
+`session_ended`, when the session ended while the call waited (form A, point 6). The reasons are a
+closed set (`docs/LANGUAGE.md`), so the implementation adds the four to that set and to the tests
+that pin it.
 
 `approval_unavailable` now also means that the channel that was chosen cannot ask, and not only
 that standard input is not a terminal. The same reason is used for a call that is over the bound
@@ -1141,8 +1145,7 @@ rules as for a new call. The result is one of three:
    granted;
 2. a deny: the deny, with its own reason, is the result;
 3. `approve` with another reason or other taint classes than the question showed: denied, because
-   the person answered a different question. OPEN: the reason of this denial, `approval_denied` or
-   a new one.
+   the person answered a different question. The reason is `approval_stale`.
 
 Only when the result is a grant is `CALL_DECIDED` written with the approval and the call forwarded
 (8.6), in that order. The question is never asked a second time for the same call.
@@ -1152,8 +1155,9 @@ it sends it: in form A, before the `elicitation/create` request; in form B, befo
 `input_required` result. The record holds what the question showed (server, tool, reason, taint
 classes), the channel `client` and the session, and no arguments. Without it a question that no
 one answers leaves nothing in the log. The approval events that 6.2 defines are written when an
-approval ends and nothing writes them, so this is a new event. OPEN: its name (`APPROVAL_REQUESTED`
-is a name for discussion) and its members. It changes 8.6, and it is designed together with the
+approval ends and nothing writes them, so this is a new event, `APPROVAL_REQUESTED`. OPEN: its
+members, which this text gives as the server, the tool, the reason, the taint classes, the channel
+and the session. It changes 8.6, and it is designed together with the
 other changes to the record, so that the format changes once.
 
 **Form A: up to 2025-11-25, the server asks.** The gate sends `elicitation/create` to the host,
@@ -1191,7 +1195,7 @@ keeps a table from that id to the waiting call and a deadline of `approval.timeo
    - the call gets no answer, because those revisions say that a receiver should not send a
      response for a cancelled request;
    - a `CALL_DECIDED` record with `effect: deny` is written, so that the log shows how the call
-     ended. OPEN: its reason (`call_cancelled` is a name for discussion);
+     ended, with the reason `call_cancelled`;
    - an answer to the withdrawn question that arrives later is dropped as an answer whose `id`
      matches no waiting question (point 1).
    A `notifications/cancelled` whose `requestId` matches no waiting call is dropped as before. The
@@ -1199,8 +1203,8 @@ keeps a table from that id to the waiting call and a deadline of `approval.timeo
 6. **End of input and `SIGTERM`.** When the host closes standard input, and when the gate receives
    `SIGINT` or `SIGTERM` (6.2, "How a session ends"), every call that waits for an answer is denied
    and recorded before `SESSION_END`. They are taken in the order their questions were sent; each
-   gets a `CALL_DECIDED` record with `effect: deny`, and then `SESSION_END` is written. OPEN: the
-   reason (`approval_unavailable`, or a new one). The deny error is written to the host when its
+   gets a `CALL_DECIDED` record with `effect: deny`, and then `SESSION_END` is written. The
+   reason is `session_ended`. The deny error is written to the host when its
    output can still be written, and the questions are withdrawn as in point 5 in the same case. A
    failure to write either does not delay the end. All of it happens inside the limit for the end
    that 6.2 gives, which is 5 seconds and 2 seconds more for each upstream server. At most 4 calls
@@ -1269,7 +1273,7 @@ that matter (the first call and the retry carry different ids and the same `name
 **How the grant is recorded.** The record says which channel carried the answer: `client`. It
 does not say that a person approved. `CALL_DECIDED` gets a member `channel`, as 13.1 has it for a
 console decision (`channel: console`). It is written when an approval channel decided the call, and
-its value here is `client`. The Hub's counters and the posture tally read `CALL_DECIDED`, which is
+its value here is `client`, decided by the maintainer. The Hub's counters and the posture tally read `CALL_DECIDED`, which is
 why the member is there and not in another event. The member changes 8.6, and it is designed
 together with the other changes to the record, so that the format changes once. OPEN: the value
 that a terminal decision writes.
@@ -1322,14 +1326,15 @@ What the implementation PR tests first, as property tests committed before the c
   to a call with another server, tool or arguments is denied, and the nonce is recorded before the
   forward (form B); with 1024 nonces used and not expired, a retry grants nothing;
 - a call that is still `approve` but with another taint or reason than the one shown is not
-  granted, in form A and in form B;
+  granted and is denied with `approval_stale`, in form A and in form B;
 - while a question waits, another call is decided and answered, and a timeout still denies; with 4
   questions waiting, the fifth call is denied with `approval_unavailable` and no question is sent
   for it;
 - a call that the host cancels while it waits is never forwarded, whatever answer follows; its
-  question is withdrawn, it gets no answer, and a `CALL_DECIDED` deny is written;
-- at end of input and at `SIGTERM`, every waiting call is denied and recorded before
-  `SESSION_END`, inside the limit for the end;
+  question is withdrawn, it gets no answer, and a `CALL_DECIDED` deny with `call_cancelled` is
+  written;
+- at end of input and at `SIGTERM`, every waiting call is denied with `session_ended` and recorded
+  before `SESSION_END`, inside the limit for the end;
 - a record of the question is written before the question is sent, and it holds no arguments;
 - text with control characters, a very long argument, and a secret in an argument come out
   escaped, cut and hidden in the message; a message is at most 4000 characters, and a cut message
