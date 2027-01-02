@@ -2,9 +2,10 @@
 
 Before the change, a tool named `list-files` got a grant that `load_manifest` refused, and so did a
 tool with a space in its name. Now a tool with a hyphen or a dot gets its grant, and a tool whose
-name cannot be a grant name gets no grant and one line on standard error. A server name that
-`subject.name` does not accept is not touched by this change. These tests were committed before the
-code that makes them pass.
+name cannot be a grant name gets no grant and one line on standard error. A draft that the
+loader would refuse for another reason (a server name that `subject.name` does not accept, two
+records for one tool) is not written, and one line says so. The tests of the last part were
+committed before the code that makes them pass.
 """
 
 from __future__ import annotations
@@ -57,6 +58,18 @@ def _synthesize(records: list[dict]) -> tuple[dict[str, Path], str, str]:
 
 def _grant_names(manifest) -> list[str]:
     return [g.name for g in manifest.grants]
+
+
+def _grantable(pairs, server) -> list[str]:
+    return [t for s, t in pairs if s == server and isinstance(t, str) and GRANT_NAME.fullmatch(t)]
+
+
+def _count_grantable(pairs, server) -> int:
+    return len(_grantable(pairs, server))
+
+
+def _grantable_set(pairs, server) -> set[str]:
+    return set(_grantable(pairs, server))
 
 
 class TestANameWithAHyphenOrADot:
@@ -112,7 +125,57 @@ class TestAToolNamedStar:
         assert _grant_names(files["srv"]) == ["get_item", "*"]
 
 
-SERVER_NAMES = st.sampled_from(["files", "git-hub", "a.b", "x1"])
+BAD_SERVER_NAMES = [
+    "Files", "a b", "x", "-lead", "a" * 65, "caf" + chr(233), "UPPER", "a;b", "Bad\n" + "x" * 200,
+]
+
+
+class TestADraftThatWouldNotLoadIsNotWritten:
+    @pytest.mark.parametrize("server", BAD_SERVER_NAMES)
+    def test_a_server_name_that_subject_name_refuses_gets_no_file_and_one_line(self, server):
+        files, err, out = _synthesize(_records((server, "get_item"), ("files", "get_item")))
+
+        assert list(files) == ["files"]  # the healthy server is written
+        lines = [line for line in err.splitlines() if line]
+        assert len(lines) == 1
+        assert "skipped server" in lines[0] and "subject.name" in lines[0]
+        assert "wrote" in out and f"{server}.cap.yaml" not in out
+
+    def test_the_line_holds_printable_ascii_only_and_the_name_cut_to_80_characters(self):
+        server = "Bad\n\x1b[31m" + chr(0x202E) + chr(233) + "x" * 300
+        _, err, _ = _synthesize(_records((server, "get_item")))
+
+        line = next(line for line in err.splitlines() if "skipped server" in line)
+        assert all(" " <= c <= "~" for c in line)
+        assert len(err.splitlines()) == 1
+        assert json.dumps(server[:80], ensure_ascii=True) in line
+        assert "x" * 100 not in line
+
+    def test_two_records_for_one_tool_give_no_file_for_that_server_and_one_line(self):
+        files, err, _ = _synthesize(_records(
+            ("dup", "get_item"), ("dup", "get_item"), ("other", "get_item"),
+        ))
+
+        assert list(files) == ["other"]
+        lines = [line for line in err.splitlines() if line]
+        assert len(lines) == 1 and "skipped server" in lines[0] and "dup" in lines[0]
+        assert "duplicate" in lines[0]
+
+    def test_a_skipped_server_leaves_no_file_behind(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            obs = root / "obs.jsonl"
+            obs.write_text("".join(json.dumps(r) + "\n" for r in _records(("Files", "get_item"))),
+                           encoding="utf-8")
+            sink = io.StringIO()
+            with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+                written = synthesize_manifests(obs, root / "out")
+            assert written == []
+            assert list((root / "out").glob("*")) == []
+
+
+SUBJECT_NAME = re.compile(r"[a-z0-9][a-z0-9._-]{1,63}")  # subject.name (DESIGN.md 4.2)
+SERVER_NAMES = st.sampled_from(["files", "git-hub", "a.b", "x1", "Files", "a b", "x", "-lead"])
 TOOL_NAMES = st.one_of(
     st.from_regex(r"[A-Za-z0-9_.\-]{1,20}", fullmatch=True),
     st.text(alphabet="ab _.-*/\u00e9\n:;1", max_size=12),
@@ -121,14 +184,21 @@ TOOL_NAMES = st.one_of(
 
 class TestForAnyObservations:
     @settings(max_examples=120, deadline=None)
-    @given(pairs=st.lists(
-        st.tuples(SERVER_NAMES, TOOL_NAMES), min_size=1, max_size=12, unique=True,
-    ))
+    @given(pairs=st.lists(st.tuples(SERVER_NAMES, TOOL_NAMES), min_size=1, max_size=12))
     @example(pairs=[("files", "list-files"), ("files", "get issue")])
     @example(pairs=[("files", "a\nb"), ("files", "get_item")])
+    @example(pairs=[("Files", "get_item"), ("files", "get_item")])
+    @example(pairs=[("files", "get_item"), ("files", "get_item")])
     def test_every_file_that_is_written_loads_and_holds_only_observed_names(self, pairs):
         files, _, _ = _synthesize(_records(*pairs))  # raises if any written draft does not load
         observed = {server: {t for s, t in pairs if s == server} for server, _ in pairs}
+        # a server is written exactly when its name and its tools give a draft that loads
+        expected = {
+            server for server in observed
+            if SUBJECT_NAME.fullmatch(server)
+            and _count_grantable(pairs, server) == len(_grantable_set(pairs, server))
+        }
+        assert set(files) == expected
         for server, manifest in files.items():
             names = [n for n in _grant_names(manifest) if n != "*"]
             assert set(names) <= observed[server]

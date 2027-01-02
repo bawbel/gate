@@ -46,10 +46,26 @@ def test_a_server_name_that_is_not_a_plain_file_name_gets_no_draft(tmp_path, nam
     assert repr(bad) in proc.stderr
 
 
-@pytest.mark.parametrize("name", ["files", "my-server.v2", "files_2", "Files"])
+@pytest.mark.parametrize("name", ["files", "my-server.v2", "files_2"])
 def test_an_ordinary_server_name_still_gets_its_draft(tmp_path, name):
     _write(tmp_path, name)
     proc = _synthesize(tmp_path)
     assert proc.returncode == 0, proc.stderr
     assert _drafts(tmp_path) == [f"drafts/{name}.cap.yaml"]
     assert proc.stderr == ""
+
+
+
+@pytest.mark.parametrize("name", ["Files", "a b", "x"])
+def test_a_server_name_that_subject_name_refuses_gets_no_draft_and_the_exit_status_stays_0(
+    tmp_path, name,
+):
+    # The file name is plain, but the draft would not load: subject.name takes lower case
+    # letters, digits, `.`, `_` and `-`, and 2 to 64 characters (DESIGN.md 4.2, 7.5).
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    _write(workdir, "files", name)
+    proc = _synthesize(workdir)
+    assert proc.returncode == 0, proc.stderr
+    assert _drafts(tmp_path) == ["work/drafts/files.cap.yaml"]
+    assert "skipped server" in proc.stderr and "subject.name" in proc.stderr
